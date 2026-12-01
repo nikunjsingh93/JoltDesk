@@ -1,0 +1,26 @@
+/* Flat, quiet look: borderless sidebar rows, soft header, pill composer, muted tool lines. Colors still come from the theme variables. */
+body:not([data-theme]):not(.light){--bg:#1b1b1a;--sidebar:#1b1b1a;--panel:#262624;--panel2:#2e2e2b;--line:#2c2c2a;--text:#ecebe6;--muted:#8d8c86;--user:#2a2a27;--code:#141413}
+aside{border-right:1px solid var(--line);padding:14px 10px 10px}
+.brand{font-size:17px;letter-spacing:-.2px;padding:2px 8px 14px}.brand .bolt{font-size:22px}
+.new-chat,.search{border:0;background:transparent;border-radius:9px;padding:9px 10px;font-size:13px;color:var(--text)}
+.new-chat:hover,.search:focus{background:var(--panel2)}
+.new-chat kbd{opacity:.6}
+.search{margin-top:2px;color:var(--text)}.search::placeholder{color:var(--muted)}
+.section-label{text-transform:none;letter-spacing:0;font-size:12px;font-weight:600;color:var(--muted);padding:14px 10px 4px}
+.conversation-heading-title{text-transform:none;letter-spacing:0}
+nav button,nav a,.open-chat{border-radius:9px}
+.sidebar-bottom{border-top:0}
+.engine{background:transparent;border:0}
+.settings-button{border:0;border-radius:9px}
+header{border-bottom:0;background:transparent}
+.breadcrumb .slash{display:none}.breadcrumb #project-label{display:none}
+.breadcrumb strong{font-weight:500;font-size:14px}
+.composer{border-radius:26px;background:var(--panel);border:1px solid var(--line);box-shadow:none}
+.composer textarea{background:transparent}
+.composer-meta,.composer-wrap small{color:var(--muted)}
+.message.user{background:var(--user);border-radius:18px}
+.tool{border:0;background:transparent;padding:2px 0;color:var(--muted);font-size:13px;border-radius:6px}
+.tool:hover{color:var(--text)}
+.reply-metrics{color:var(--muted);font-size:12px}
+.work-panel-heading{border-bottom:0}
+.private-label{display:none}

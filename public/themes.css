@@ -1,0 +1,14 @@
+/* Color schemes. Light schemes also carry the `light` class so existing light-mode rules apply. */
+body[data-theme="codex-dark"]{color-scheme:dark;--bg:#0f0f10;--sidebar:#0a0a0b;--panel:#18181a;--panel2:#212124;--line:#2c2c30;--text:#ededf0;--muted:#8d8d95;--accent:#5aa9ff;--accent-ink:#06182e;--user:#1d1d21;--code:#0a0a0b}
+body[data-theme="codex-light"]{color-scheme:light;--bg:#ffffff;--sidebar:#f5f5f6;--panel:#ffffff;--panel2:#efeff1;--line:#e2e2e6;--text:#1b1b1f;--muted:#76767e;--accent:#2f7de1;--accent-ink:#ffffff;--user:#f0f0f3;--code:#f5f5f7}
+body[data-theme="amoled"]{color-scheme:dark;--bg:#000;--sidebar:#000;--panel:#050505;--panel2:#101011;--line:#1c1c1e;--text:#ececee;--muted:#85858d;--accent:#d4e4b5;--accent-ink:#1b2410;--user:#0d0d0e;--code:#000}
+body[data-theme="midnight"]{color-scheme:dark;--bg:#0b1020;--sidebar:#080c18;--panel:#121a30;--panel2:#1a2440;--line:#26324f;--text:#e6ebf7;--muted:#8591b0;--accent:#7aa2ff;--accent-ink:#0a1430;--user:#16203a;--code:#070b16}
+body[data-theme="tokyo-night"]{color-scheme:dark;--bg:#1a1b26;--sidebar:#16161e;--panel:#1f2335;--panel2:#292e42;--line:#3b4261;--text:#c0caf5;--muted:#7982a9;--accent:#bb9af7;--accent-ink:#1a1b26;--user:#24283b;--code:#13141c}
+body[data-theme="nord"]{color-scheme:dark;--bg:#2e3440;--sidebar:#272c36;--panel:#353c4a;--panel2:#3b4252;--line:#4c566a;--text:#eceff4;--muted:#9aa5b8;--accent:#88c0d0;--accent-ink:#1f2933;--user:#394150;--code:#232831}
+body[data-theme="dracula"]{color-scheme:dark;--bg:#282a36;--sidebar:#21222c;--panel:#2f3242;--panel2:#383b4d;--line:#44475a;--text:#f8f8f2;--muted:#9aa0c0;--accent:#ff79c6;--accent-ink:#2a1020;--user:#343746;--code:#1e1f29}
+body[data-theme="gruvbox"]{color-scheme:dark;--bg:#282828;--sidebar:#1d2021;--panel:#32302f;--panel2:#3c3836;--line:#504945;--text:#ebdbb2;--muted:#a89984;--accent:#fabd2f;--accent-ink:#2a2000;--user:#3c3836;--code:#1d2021}
+body[data-theme="forest"]{color-scheme:dark;--bg:#12181a;--sidebar:#0d1214;--panel:#1a2326;--panel2:#212d31;--line:#2c3b40;--text:#e3ece8;--muted:#84988f;--accent:#5fd3a0;--accent-ink:#06241a;--user:#1d292c;--code:#0b1012}
+body[data-theme="rose"]{color-scheme:dark;--bg:#1c1720;--sidebar:#161219;--panel:#241d29;--panel2:#2d2533;--line:#3a3041;--text:#f0e8f2;--muted:#9a8da2;--accent:#f4a3c4;--accent-ink:#2e0f1d;--user:#2a2230;--code:#120e15}
+body[data-theme="solarized-light"]{color-scheme:light;--bg:#fdf6e3;--sidebar:#eee8d5;--panel:#fffaf0;--panel2:#f1ead6;--line:#ddd5bd;--text:#3b4a50;--muted:#7f8a8c;--accent:#268bd2;--accent-ink:#ffffff;--user:#f3ecd6;--code:#f0e9d3}
+body[data-theme="paper"]{color-scheme:light;--bg:#fbfaf7;--sidebar:#f1efe9;--panel:#ffffff;--panel2:#ece9e0;--line:#dcd8cc;--text:#2a2823;--muted:#7b7769;--accent:#b4572b;--accent-ink:#ffffff;--user:#efece3;--code:#f3f1ea}
+.theme-setting{display:block;margin:6px 0 12px}.theme-setting select{margin-top:6px;width:100%}

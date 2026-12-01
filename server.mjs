@@ -266,8 +266,8 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
           if(rpc.capabilities.declaredMode&&(chat.declaredMode!==rpc.capabilities.declaredMode||!!chat.declaredWeb!==!!rpc.capabilities.declaredWeb)){chat.declaredMode=rpc.capabilities.declaredMode;chat.declaredWeb=!!rpc.capabilities.declaredWeb;save();}audit({type:'permissions',chatId:chat.id,...rpc.capabilities});broadcast(chat.id,{type:'capabilities',...rpc.capabilities});return;}
         if(e.type==='extension_ui_request'&&e.method==='notify'&&e.message?.startsWith('BOLT_REQUEST:')){
           rpc.requestStarted=performance.now();rpc.requestStartedAt=Date.now();rpc.promptProgressSeen=false;rpc.deltaCount=0;rpc.firstDelta=null;rpc.lastDelta=null;rpc.serverTimings=null;rpc.thinkingStart=null;rpc.thinkingMs=0;
-          audit({type:'model_request',chatId:chat.id,...JSON.parse(e.message.slice(13))});
-          broadcast(chat.id,{type:'generation_start',model:chat.model,elapsedMs:0,turnElapsedMs:rpc.turnStarted==null?0:performance.now()-rpc.turnStarted,requestStartedAt:rpc.requestStartedAt});
+          const requestInfo=JSON.parse(e.message.slice(13));audit({type:'model_request',chatId:chat.id,...requestInfo});
+          broadcast(chat.id,{type:'generation_start',model:chat.model,promptEstimate:requestInfo.promptChars>0?Math.ceil(requestInfo.promptChars/4):null,elapsedMs:0,turnElapsedMs:rpc.turnStarted==null?0:performance.now()-rpc.turnStarted,requestStartedAt:rpc.requestStartedAt});
           watchStudioContext(chat,rpc);watchStudioLoading(chat,rpc);return;
         }
         if(e.type==='extension_ui_request'&&e.method==='notify'&&e.message?.startsWith('BOLT_RESPONSE:')){audit({type:'provider_response',chatId:chat.id,elapsedMs:rpc.requestStarted?performance.now()-rpc.requestStarted:null,...JSON.parse(e.message.slice(14))});return;}

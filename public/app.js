@@ -83,7 +83,7 @@ function renderModels(){
   else if(config.preferredModel&&config.models.some(m=>m.id===config.preferredModel))$('#model').value=config.preferredModel;
   else if(config.models.length)$('#model').value=config.models[0].id;
   $('#connection-label').textContent=config.connected?`${config.connection?.name||(config.connection?.provider==='local'?'Model API':'OpenAI')} · ${config.models.length} models`:'Local · ready to connect';
-  $('.private-label').textContent=config.connected?(config.connection?.provider==='local'?'◉ Your model API':'◉ OpenAI API'):'◉ On your device';
+  $('.private-label').textContent='';
   $('#welcome-connect').innerHTML='Connect a model API to get started <span>→</span>';
   $('#welcome-connect').classList.toggle('hidden',config.connected);$('#binary').value=config.customEngine||!config.engine?config.binary||'':'';
   $('#remember-label').classList.toggle('hidden',!config.secureStorage);$('#storage-note').textContent=config.secureStorage?'Saved keys are encrypted with your operating system key store.':'Session only: your key stays in server memory and is never saved to browser storage.';
@@ -332,7 +332,7 @@ function messageNode(m,el=document.createElement('article')){
   if(m.role==='assistant'&&!row){
     row=document.createElement('div');
     row.className='reply-metrics';
-    row.innerHTML='<span data-stat="speed"></span><span data-stat="tokens"></span><span data-stat="time"></span><span data-stat="cost"></span>';
+    row.innerHTML='<span data-stat="speed"></span><span data-stat="tokens"></span><span data-stat="time"></span><span data-stat="cost"></span><span data-stat="when"></span>';
     el.append(row);
   }
   el.querySelector(':scope > .reply-error')?.remove();
@@ -348,9 +348,14 @@ function paintReplyMetrics(m,el){
   row.querySelector('[data-stat="speed"]').textContent=metric.rate!==null?`${metric.rateEstimated?'~':''}${metric.rate.toFixed(1)} tok/s`:m.live?'Measuring…':'';
   row.querySelector('[data-stat="speed"]').title=metric.rateEstimated?'Estimated generation speed from the first streamed thinking, text or tool token. Excludes initial waiting and prompt processing.':'Server-reported generation speed, including thinking and answer tokens. Excludes waiting and prompt processing.';
   row.querySelector('[data-stat="tokens"]').textContent=metric.output?`${metric.estimated?'~':''}${metric.output.toLocaleString()} ${metric.estimated?'est. ':''}tokens`:m.live?'Waiting for tokens…':'0 tokens';
+  // Prompt and cached counts come from the usage the server reports with the reply (prompt_tokens, prompt_tokens_details.cached_tokens).
+  const u=m.usage||{},cached=Number(u.cacheRead)||0,fresh=Number(u.input)||0,promptCount=fresh+cached+(Number(u.cacheWrite)||0);
+  if(promptCount>0){const tokens=row.querySelector('[data-stat="tokens"]');tokens.textContent=`${promptCount.toLocaleString()} prompt${cached?` (${cached.toLocaleString()} cached)`:''} · ${tokens.textContent}`;tokens.title='Prompt tokens read (cached tokens in brackets) · tokens generated. Reported by the server when the reply ends.';}
   row.querySelector('[data-stat="time"]').textContent=elapsedText(metric.durationMs);
   row.querySelector('[data-stat="time"]').title='Elapsed time since this prompt was sent, including tool calls and model requests.';
   row.querySelector('[data-stat="cost"]').textContent=metric.costText;
+  const when=row.querySelector('[data-stat="when"]');
+  if(when){const at=Number(m.timestamp)||Number(m.replyMetrics?.completedAt)||Number(m.localTime)||0;when.textContent=[m.model,at?new Date(at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):''].filter(Boolean).join(' · ');when.title='Model that wrote this reply and your local time.';}
   row.classList.toggle('live',!!m.live);
 }
 function renderWorkerProgress(){
@@ -462,11 +467,14 @@ function updateStreamNode(m){
   scrollBottom();
 }
 function renderStream(){if(renderScheduled)return;renderScheduled=true;setTimeout(()=>{renderScheduled=false;if(streaming?.el)updateStreamNode(streaming);},55);}
+let promptEstimate=0;
+// Servers without prompt_progress (for example ik_llama.cpp) report no token counts until the reply ends, so show the size of the request instead.
+function waitingText(){return promptEstimate>0?`Processing request · sent ~${promptEstimate.toLocaleString()} tokens (estimate; the server reports no progress) · awaiting streamed tokens…`:'Processing request · awaiting streamed tokens…';}
 function onEvent(e){
   if(e.type==='worker_batch'){workerProgress={};renderWorkerProgress();}
   if(e.type==='worker_status'){workerProgress[e.index]={...(workerProgress[e.index]||{}),...e};renderWorkerProgress();scrollBottom();}
   if(e.type==='generation_timing'&&streaming){streaming.serverTimings=e.timings;paintReplyMetrics(streaming,streaming.el);}
-  if(e.type==='model_loading'&&running&&!chars){$('#activity-text').textContent=e.loading?'Loading model…':'Processing request · awaiting streamed tokens…';$('#status').textContent=e.loading?'Loading model':'Processing';}
+  if(e.type==='model_loading'&&running&&!chars){$('#activity-text').textContent=e.loading?'Loading model…':waitingText();$('#status').textContent=e.loading?'Loading model':'Processing';}
   if(e.type==='prompt_progress'&&e.total>0){promptTotal=Number(e.total);updateMetrics();}
   if(e.type==='prompt_progress'&&running&&!chars&&e.total>0){
     const done=Math.min(e.total,Number(e.processed||0)),percent=Math.floor(100*done/e.total);
@@ -474,8 +482,8 @@ function onEvent(e){
     $('#status').textContent=`Processing ${percent}%`;
   }
   if(e.type==='generation_start'){
-    promptTotal=0;
-    streaming={role:'assistant',content:[],model:e.model||$('#model').value,live:true,placeholder:true,startedAt:performance.now()-(e.elapsedMs||0),turnStartedAt:performance.now()-(e.turnElapsedMs||0)};chars=0;usage={};messages.push(streaming);streaming.el=messageNode(streaming);$('#messages').append(streaming.el);$('#activity-text').textContent='Processing request · awaiting streamed tokens…';$('#status').textContent='Processing';scrollBottom();
+    promptTotal=0;promptEstimate=Number(e.promptEstimate)||0;
+    streaming={role:'assistant',content:[],model:e.model||$('#model').value,live:true,placeholder:true,localTime:Date.now(),startedAt:performance.now()-(e.elapsedMs||0),turnStartedAt:performance.now()-(e.turnElapsedMs||0)};chars=0;usage={};messages.push(streaming);streaming.el=messageNode(streaming);$('#messages').append(streaming.el);$('#activity-text').textContent=waitingText();$('#status').textContent='Processing';scrollBottom();
     mountActivity(streaming);$('#activity').classList.remove('hidden');
   }
   if(e.type==='message_start'&&e.message?.role==='assistant'){
@@ -705,7 +713,7 @@ $('#web-tools').onchange=async event=>{
   try{await patchChat({webEnabled:toggle.checked});}
   catch(error){toggle.checked=!!current?.webEnabled;toast(error.message);}
 };
-$('#permission').onchange=async()=>{const mode=$('#permission').value;$('#permission').disabled=true;try{if(!current)await newChat();await patchChat({mode});$('#permission').value=mode;$('#permission').classList.toggle('bypass',mode==='bypass');toast(mode==='bypass'?'Bypass active. Tools can run without approval.':'Permissions updated.');}catch(e){$('#permission').value=current?.mode||'chat';toast(e.message);}finally{$('#permission').disabled=false;}};
+$('#permission').onchange=async()=>{const mode=$('#permission').value;$('#permission').disabled=true;try{if(!current){const draft=$('#prompt').value,kept=files;await newChat();$('#prompt').value=draft;files=kept;renderFiles();}await patchChat({mode});$('#permission').value=mode;$('#permission').classList.toggle('bypass',mode==='bypass');toast(mode==='bypass'?'Bypass active. Tools can run without approval.':'Permissions updated.');}catch(e){$('#permission').value=current?.mode||'chat';toast(e.message);}finally{$('#permission').disabled=false;}};
 $('#add-project').onclick=()=>$('#project-dialog').showModal();
 $('#browse').onclick=async()=>{try{const r=await api('/pick-folder',{});if(r.path){$('#project-path').value=r.path;if(!$('#project-name').value)$('#project-name').value=r.path.split(/[\\/]/).at(-1);}}catch(e){toast(e.message);}};
 $('#project-form').onsubmit=async e=>{e.preventDefault();try{const p=await api('/projects',{name:$('#project-name').value,path:$('#project-path').value});config.projects.push(p);projectId=p.id;$('#project-dialog').close();renderSidebar();await newChat();}catch(e){$('#project-feedback').textContent=e.message;}};
@@ -738,8 +746,11 @@ document.body.ondragover=e=>e.preventDefault();document.body.ondrop=async e=>{e.
 document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>{$('#prompt').value=b.dataset.prompt;$('#prompt').focus();});
 $('#compact').onclick=()=>{if(ws?.readyState===1)ws.send(JSON.stringify({type:'compact'}));else toast('Open a conversation first.');};
 $('#collapse').onclick=()=>document.body.classList.toggle('sidebar-hidden');$('#mobile-sidebar').onclick=()=>{document.body.classList.remove('sidebar-hidden');document.body.classList.toggle('sidebar-open');};
-$('#theme').onclick=()=>{document.body.classList.toggle('light');localStorage.setItem('bolt-theme',document.body.classList.contains('light')?'light':'dark');};
-if(localStorage.getItem('bolt-theme')==='light')document.body.classList.add('light');
+const LIGHT_THEMES=['light','codex-light','solarized-light','paper'];
+function applyTheme(name){const known=[...$('#theme').options].some(o=>o.value===name);if(!known)name='dark';document.body.classList.toggle('light',LIGHT_THEMES.includes(name));if(name==='dark'||name==='light')delete document.body.dataset.theme;else document.body.dataset.theme=name;$('#theme').value=name;}
+$('#theme').onchange=()=>{applyTheme($('#theme').value);try{localStorage.setItem('bolt-theme',$('#theme').value);}catch{}};
+let savedTheme='dark';try{savedTheme=localStorage.getItem('bolt-theme')||'dark';}catch{}
+applyTheme(savedTheme);
 const fileDates=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
 let fileMenuTarget;
 function paintFileDates(state){

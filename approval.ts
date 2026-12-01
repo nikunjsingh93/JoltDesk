@@ -162,6 +162,8 @@ export default function(pi: any) {
     const previous=mode;apply(next);report(ctx);
     if(continuation==='continue'&&modes.indexOf(next)>modes.indexOf(previous!))pi.sendMessage({customType:'bolt-permissions',content:`Application permission update: ${next}. Current tools: ${names().join(', ')||'none'}. Continue the user's unfinished request using these tools. Do not repeat actions already completed successfully. Earlier assistant statements about unavailable tools may be outdated.`,display:false},{triggerTurn:true,deliverAs:'steer'});
   }});
+  // Rough size of what is sent, so the UI can show an estimate when the server reports no prompt progress.
+  const promptChars=(p: any)=>{try{return JSON.stringify(p.messages??p.input??p.instructions??'').length+JSON.stringify(p.tools??[]).length;}catch{return 0;}};
   pi.on('before_provider_request',(event: any,ctx: any)=>{
     const tools=names();
     const listed=stableTools?declared():tools;
@@ -185,7 +187,7 @@ export default function(pi: any) {
         const content=typeof tail.content==='string'?tail.content+state:Array.isArray(tail.content)?[...tail.content,{type:'text',text:state.trim()}]:state.trim();
         payload.messages[last]={...tail,content};
       }
-      ctx.ui.notify('BOLT_REQUEST:'+JSON.stringify({mode,tools,stream:payload.stream,declaredTools:(payload.tools||[]).map((t: any)=>t.function?.name||t.name).filter(Boolean)}),'info');
+      ctx.ui.notify('BOLT_REQUEST:'+JSON.stringify({mode,tools,promptChars:promptChars(payload),stream:payload.stream,declaredTools:(payload.tools||[]).map((t: any)=>t.function?.name||t.name).filter(Boolean)}),'info');
       return payload;
     }
     const payload={...event.payload,stream:true};
@@ -206,7 +208,7 @@ export default function(pi: any) {
         return m;
       });if(first)payload.input.unshift({role:'system',content:section+notice});
     }
-    ctx.ui.notify('BOLT_REQUEST:'+JSON.stringify({mode,tools,stream:payload.stream,declaredTools:(payload.tools||[]).map((t: any)=>t.function?.name||t.name).filter(Boolean)}),'info');
+    ctx.ui.notify('BOLT_REQUEST:'+JSON.stringify({mode,tools,promptChars:promptChars(payload),stream:payload.stream,declaredTools:(payload.tools||[]).map((t: any)=>t.function?.name||t.name).filter(Boolean)}),'info');
     return payload;
   });
   pi.on('after_provider_response',(event: any,ctx: any)=>{

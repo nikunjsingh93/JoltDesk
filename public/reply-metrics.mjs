@@ -20,7 +20,7 @@ export function completedMetrics(message,wallMs=0,generation={}){
   const span=generation.lastDeltaMs-generation.firstDeltaMs;
   const fallback=!server&&generation.firstDeltaMs!==null&&generation.deltaCount>1&&span>=1000&&count.output>1;
   const exact=nativeCount(generation.timings);
-  return {version:3,durationMs:durationMs>0?durationMs:null,...count,...(exact!==null?{output:exact,estimated:false}:{}),thinkingMs:generation.thinkingMs??null,generationMs:server?.generationMs||(fallback?span:null),tokensPerSecond:server?.rate??(fallback?(count.output-1)/(span/1000):null),rateSource:server?'server-generation':fallback?'observed-generation':null,rateEstimated:!server,serverTimings:generation.timings||undefined};
+  return {version:3,completedAt:Date.now(),durationMs:durationMs>0?durationMs:null,...count,...(exact!==null?{output:exact,estimated:false}:{}),thinkingMs:generation.thinkingMs??null,generationMs:server?.generationMs||(fallback?span:null),tokensPerSecond:server?.rate??(fallback?(count.output-1)/(span/1000):null),rateSource:server?'server-generation':fallback?'observed-generation':null,rateEstimated:!server,serverTimings:generation.timings||undefined};
 }
 export function displayMetrics(message,now){
   const saved=message.replyMetrics||{},count=outputCount(message);
