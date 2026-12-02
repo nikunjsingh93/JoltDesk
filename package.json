@@ -1,6 +1,6 @@
 {
   "name": "joltdesk",
-  "version": "0.14.21",
+  "version": "0.14.22",
   "private": true,
   "type": "module",
   "description": "A desktop workspace for local and remote AI models, powered by Pi-Bolt.",
@@ -40,6 +40,7 @@
       "output": "release"
     },
     "files": [
+      "window-state.cjs",
       "desktop.cjs",
       "server.mjs",
       "attachments.mjs",

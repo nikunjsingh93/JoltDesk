@@ -42,3 +42,12 @@ input:focus,textarea:focus,select:focus,.composer:focus-within{border-color:var(
 button:focus-visible,select:focus-visible{outline:1px solid var(--line);outline-offset:0}
 aside,header,.work-panel,.engine,.divider,.footnote,.project-chats,.saved-api-card,.inspector-file,.worker-progress-row,footer,#settings-dialog .dialog-top{border-color:var(--rule)}.work-panel-heading{border-color:var(--rule)}
 .markdown blockquote{border-left-color:var(--line)}
+/* Icon buttons for copy and edit. */
+.prompt-actions button,.reply-copy{display:inline-grid;place-items:center;border:0;background:transparent;color:var(--muted);padding:5px;border-radius:7px;line-height:0}
+.prompt-actions button:hover,.reply-copy:hover{color:var(--text);background:var(--panel2)}
+.reply-copy[hidden]{display:none}
+/* Copy and Edit sit just below the prompt bubble, outside it, in gray. */
+.message.user{position:relative;margin-bottom:30px}
+.message.user .prompt-actions{position:absolute;right:2px;top:100%;margin:2px 0 0;gap:2px}
+.prompt-actions button,.reply-copy{color:var(--muted)}
+.prompt-actions button:hover,.reply-copy:hover{color:var(--text);background:transparent}

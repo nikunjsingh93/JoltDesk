@@ -301,6 +301,10 @@ function renderMessageBlocks(m,blocks){
   }
   return content;
 }
+const ICONS={copy:"<svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"9\" y=\"9\" width=\"11\" height=\"11\" rx=\"2.5\"/><path d=\"M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15\"/></svg>",edit:"<svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3Z\"/><path d=\"M14.5 7.5l3 3\"/></svg>",check:"<svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg>"};
+function flashCopied(button){button.innerHTML=ICONS.check;setTimeout(()=>{button.innerHTML=ICONS.copy;},1400);}
+// The reply as Markdown: the answer text only, without thinking, tool calls or metrics.
+function replyMarkdown(m){return (m.content||[]).filter(c=>c?.type==='text'&&c.text?.trim()).map(c=>c.text.trim()).join('\n\n');}
 function originalPrompt(m){
   if(typeof m.promptText==='string')return {text:m.promptText,attachments:!!m.hasAttachments};
   const raw=typeof m.content==='string'?m.content:(m.content||[]).filter(c=>c.type==='text').map(c=>c.text||'').join('\n');
@@ -314,8 +318,8 @@ function messageNode(m,el=document.createElement('article')){
   }
   if(m.role==='user'&&!el.querySelector('.prompt-actions')){
     const actions=document.createElement('div');actions.className='prompt-actions';
-    actions.innerHTML='<button type="button" data-prompt-action="copy" title="Copy prompt">Copy</button><button type="button" data-prompt-action="edit" title="Edit and send again">Edit</button>';
-    actions.querySelector('[data-prompt-action="copy"]').onclick=async()=>{try{await navigator.clipboard.writeText(originalPrompt(m).text);toast('Prompt copied.');}catch{toast('Clipboard is unavailable. Select and copy the prompt.');}};
+    actions.innerHTML='<button type="button" data-prompt-action="copy" title="Copy prompt" aria-label="Copy prompt">'+ICONS.copy+'</button><button type="button" data-prompt-action="edit" title="Edit and send again" aria-label="Edit prompt">'+ICONS.edit+'</button>';
+    actions.querySelector('[data-prompt-action="copy"]').onclick=async()=>{try{await navigator.clipboard.writeText(originalPrompt(m).text);flashCopied(actions.querySelector('[data-prompt-action="copy"]'));toast('Prompt copied.');}catch{toast('Clipboard is unavailable. Select and copy the prompt.');}};
     actions.querySelector('[data-prompt-action="edit"]').onclick=async()=>{
       const prompt=originalPrompt(m),draft=$('#prompt').value;
       if(draft.trim()&&draft!==prompt.text&&!await confirmAction({title:'Replace draft?',message:'Your current draft will be replaced by this earlier prompt.',confirm:'Replace draft'}))return;
@@ -332,14 +336,14 @@ function messageNode(m,el=document.createElement('article')){
   if(m.role==='assistant'&&!row){
     row=document.createElement('div');
     row.className='reply-metrics';
-    row.innerHTML='<span data-stat="speed"></span><span data-stat="tokens"></span><span data-stat="time"></span><span data-stat="cost"></span><span data-stat="when"></span>';
+    row.innerHTML='<button type="button" class="reply-copy" title="Copy reply as Markdown" aria-label="Copy reply as Markdown" hidden>'+ICONS.copy+'</button><span data-stat="speed"></span><span data-stat="tokens"></span><span data-stat="time"></span><span data-stat="cost"></span><span data-stat="when"></span>';
     el.append(row);
   }
   el.querySelector(':scope > .reply-error')?.remove();
   el.querySelector(':scope > .output-limit-notice')?.remove();
   if(m.errorMessage&&m.stopReason!=='aborted'){const p=document.createElement('p');p.className='reply-error';p.textContent=m.errorMessage;p.style.color='#e5ab91';el.insertBefore(p,row);}
   if(m.stopReason==='length'){const notice=document.createElement('div');notice.className='output-limit-notice';notice.textContent='Output limit reached'+(content.some(b=>b?.type==='thinking')&&!content.some(b=>b?.type==='text'&&b.text?.trim())?' while thinking. No final answer was produced.':' before the reply was complete.')+(m.replyMetrics?.outputLimit==='auto'?' The server applied its own limit. Set a larger explicit output limit, or send “Continue”.':' Use Auto output or a larger limit, then send “Continue”.');el.insertBefore(notice,row);}
-  if(row)paintReplyMetrics(m,el);
+  if(row){const copy=row.querySelector('.reply-copy');if(copy&&!copy.onclick)copy.onclick=async()=>{try{await navigator.clipboard.writeText(replyMarkdown(m));flashCopied(copy);toast('Reply copied as Markdown.');}catch{toast('Clipboard is unavailable. Select and copy the reply.');}};paintReplyMetrics(m,el);}
   paintThinking(m,el);return el;
 }
 function paintReplyMetrics(m,el){
@@ -356,6 +360,7 @@ function paintReplyMetrics(m,el){
   row.querySelector('[data-stat="cost"]').textContent=metric.costText;
   const when=row.querySelector('[data-stat="when"]');
   if(when){const at=Number(m.timestamp)||Number(m.replyMetrics?.completedAt)||Number(m.localTime)||0;when.textContent=[m.model,at?new Date(at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):''].filter(Boolean).join(' · ');when.title='Model that wrote this reply and your local time.';}
+  const copyButton=row.querySelector('.reply-copy');if(copyButton)copyButton.hidden=!!m.live||!replyMarkdown(m);
   row.classList.toggle('live',!!m.live);
 }
 function renderWorkerProgress(){
@@ -469,7 +474,7 @@ function updateStreamNode(m){
 function renderStream(){if(renderScheduled)return;renderScheduled=true;setTimeout(()=>{renderScheduled=false;if(streaming?.el)updateStreamNode(streaming);},55);}
 let promptEstimate=0;
 // Servers without prompt_progress (for example ik_llama.cpp) report no token counts until the reply ends, so show the size of the request instead.
-function waitingText(){return promptEstimate>0?`Processing request · sent ~${promptEstimate.toLocaleString()} tokens (estimate; the server reports no progress) · awaiting streamed tokens…`:'Processing request · awaiting streamed tokens…';}
+function waitingText(){return promptEstimate>0?`Processing request · ~${promptEstimate.toLocaleString()} tokens · awaiting streamed tokens…`:'Processing request · awaiting streamed tokens…';}
 function onEvent(e){
   if(e.type==='worker_batch'){workerProgress={};renderWorkerProgress();}
   if(e.type==='worker_status'){workerProgress[e.index]={...(workerProgress[e.index]||{}),...e};renderWorkerProgress();scrollBottom();}
@@ -482,7 +487,7 @@ function onEvent(e){
     $('#status').textContent=`Processing ${percent}%`;
   }
   if(e.type==='generation_start'){
-    promptTotal=0;promptEstimate=Number(e.promptEstimate)||0;
+    promptTotal=0;promptEstimate=messages.some(m=>m.role==='assistant')?Number(e.promptEstimate)||0:0;
     streaming={role:'assistant',content:[],model:e.model||$('#model').value,live:true,placeholder:true,localTime:Date.now(),startedAt:performance.now()-(e.elapsedMs||0),turnStartedAt:performance.now()-(e.turnElapsedMs||0)};chars=0;usage={};messages.push(streaming);streaming.el=messageNode(streaming);$('#messages').append(streaming.el);$('#activity-text').textContent=waitingText();$('#status').textContent='Processing';scrollBottom();
     mountActivity(streaming);$('#activity').classList.remove('hidden');
   }

@@ -26,8 +26,8 @@ try{
   await expect(page.locator('.hljs-keyword').first()).toBeVisible();
   await expect(page.locator('.reply-metrics [data-stat="tokens"]').last()).toContainText('42');await expect(page.locator('#context')).toContainText('162');
   await page.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{window.__copiedPrompt=value;}}});});
-  await page.locator('.message.user [data-prompt-action="copy"]').first().click();
-  await expect.poll(()=>page.evaluate(()=>window.__copiedPrompt)).toBe('Show me a formatted JavaScript example.');
+  {const txt=await page.locator('.message.user .prompt-actions button').allTextContents();if(txt.some(s=>s.trim()))throw new Error('Copy and Edit should be icons, not text: '+txt);await expect(page.locator('.message.assistant .reply-copy').last()).toBeVisible();await expect(page.locator('.message.assistant .reply-copy svg').last()).toBeVisible();}await page.screenshot({path:'work/chat-icons.png'});await page.locator('.message.user [data-prompt-action="copy"]').first().click();
+  await expect.poll(()=>page.evaluate(()=>window.__copiedPrompt)).toBe('Show me a formatted JavaScript example.');await page.locator('.message.assistant .reply-copy').last().click();await expect.poll(()=>page.evaluate(()=>window.__copiedPrompt)).toMatch(/working example/);{const md=await page.evaluate(()=>window.__copiedPrompt);if(/<[a-z]+[ >]/.test(md)||/Thinking/.test(md))throw new Error('Copied reply should be plain Markdown answer text: '+md);}
   await page.locator('.message.user [data-prompt-action="edit"]').first().click();
   await expect(page.locator('#prompt')).toHaveValue('Show me a formatted JavaScript example.');
   await page.locator('#prompt').fill('');

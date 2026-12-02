@@ -1,9 +1,10 @@
-const {app,BrowserWindow,dialog,safeStorage,shell}=require('electron');
+const {app,BrowserWindow,dialog,safeStorage,screen,shell}=require('electron');
 const path=require('node:path');const fs=require('node:fs/promises');const {pathToFileURL}=require('node:url');
 const {spawn}=require('node:child_process');
 const {createWebTools,assertPublicAddress}=require('./web-tools.cjs');
 const {createBrowserPane}=require('./browser-pane.cjs');
 const {desktopDataDir}=require('./desktop-profile.cjs');
+const {windowOptions,trackWindow}=require('./window-state.cjs');
 let backend,mainWindow,browserPane;
 const windowsAppId='local.bolt.desktop';
 if(process.platform==='win32')app.setAppUserModelId(windowsAppId);
@@ -44,8 +45,10 @@ app.whenReady().then(async()=>{
   };
   backend=await startServer({dataDir,vault,engineDir:app.isPackaged?path.join(process.resourcesPath,'pi-bolt'):undefined,requireBundled:app.isPackaged,native});
   const portableLauncher=process.platform==='win32'&&app.isPackaged?process.env.PORTABLE_EXECUTABLE_FILE:undefined;
-  const window=new BrowserWindow({width:1360,height:900,minWidth:760,minHeight:600,title:'JoltDesk',icon:path.join(__dirname,'public','joltdesk-icon.png'),backgroundColor:'#151515',autoHideMenuBar:true,show:!portableLauncher,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,preload:path.join(__dirname,'desktop-preload.cjs')}});
+  const saved=windowOptions(dataDir,screen);
+  const window=new BrowserWindow({...saved.options,minWidth:760,minHeight:600,title:'JoltDesk',icon:path.join(__dirname,'public','joltdesk-icon.png'),backgroundColor:'#151515',autoHideMenuBar:true,show:!portableLauncher,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,preload:path.join(__dirname,'desktop-preload.cjs')}});
   mainWindow=window;
+  trackWindow(window,saved.file);if(saved.maximized)window.maximize();
   if(portableLauncher){
     // The portable launcher deletes the extracted Electron executable when it exits.
     window.setAppDetails({

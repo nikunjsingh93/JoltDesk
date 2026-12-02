@@ -2,6 +2,10 @@
 
 Updated November 27, 2026.
 
+## 0.14.22 icons, copy reply, window memory (December 1, 2026)
+
+Copy and Edit on prompts are now gray icons placed just below the prompt bubble (outside it). Each finished reply has a copy icon at the start of its footer that copies only the answer text, as Markdown (no thinking or tool calls). `window-state.cjs` saves size, position and maximized state to `<data>/window-state.json` (written on resize, move, maximize and close) and `desktop.cjs` applies it on launch. A saved position on a display that is gone is dropped. The waiting line is now "Processing request · ~N tokens · awaiting streamed tokens…" and shows the estimate only after a chat's first response. Build: `release-build/JoltDesk-0.14.22-win-arm64.zip`, SHA-256 `f835dbd8e3e3dd04c560acba9475657ef065b871e079cf28d2bfa9f9acc10487`. Verification: `npm test` passed 68 with one existing skip (includes the new `window-state.test.mjs`); `ui-check` (now checks the icons and the copied Markdown), `live-stream`, `files-web`, `prompt-progress`, `thinking-format`, `cache-stability` and `changes` UI checks passed; `packaged-check` and the new `test/window-state-check.mjs` passed on the ARM64 build (it allows 3 px of frame rounding). Not checked: window memory across a display change, and the other themes with the new icons.
+
 ## 0.14.21 gray dividers (December 1, 2026)
 
 Removed accent-colored borders and focus rings (input box, buttons, dropdowns) and made dividers neutral gray (`--rule` in `look.css`, the theme text color at 11%). Build: `release-build/JoltDesk-0.14.21-win-arm64.zip`, SHA-256 `5860ebe37af8884f68dd50c8ae2f10dea8cfa8ea1ce0031e7294dd253c576ba7` (built in `release-build` because a running app locked `release-dist`). Verification: `npm test` passed 63 with one existing skip; `ui-check`, `live-stream`, `files-web`, `prompt-progress`, `thinking-format` and `cache-stability` UI checks passed; `packaged-check` passed on the ARM64 build. Open: the user reported "two arrows in web search" and then dropped it; the cause was never found.
