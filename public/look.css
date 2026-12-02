@@ -24,3 +24,14 @@ header{border-bottom:0;background:transparent}
 .reply-metrics{color:var(--muted);font-size:12px}
 .work-panel-heading{border-bottom:0}
 .private-label{display:none}
+select,select option,select optgroup{background-color:var(--panel);color:var(--text)}select option:checked,select option:hover{background-color:var(--panel2)}
+/* One line that grows to four, then scrolls. */
+.composer textarea#prompt{field-sizing:content;min-height:calc(1.7em + 2px);max-height:calc(6.8em + 2px);overflow-y:auto;padding:4px 3px}
+.composer{padding:10px 14px 8px}
+.composer-controls{margin-top:6px}
+/* Compact composer, closer to Claude and ChatGPT. */
+.composer{border-radius:22px;padding:8px 10px 6px 14px}
+.composer-controls{margin-top:2px}
+.composer .send{width:30px;height:30px;border-radius:50%;font-size:18px}
+.send-hint{display:none}
+.composer-wrap{padding-bottom:8px}

@@ -350,7 +350,7 @@ function paintReplyMetrics(m,el){
   row.querySelector('[data-stat="tokens"]').textContent=metric.output?`${metric.estimated?'~':''}${metric.output.toLocaleString()} ${metric.estimated?'est. ':''}tokens`:m.live?'Waiting for tokens…':'0 tokens';
   // Prompt and cached counts come from the usage the server reports with the reply (prompt_tokens, prompt_tokens_details.cached_tokens).
   const u=m.usage||{},cached=Number(u.cacheRead)||0,fresh=Number(u.input)||0,promptCount=fresh+cached+(Number(u.cacheWrite)||0);
-  if(promptCount>0){const tokens=row.querySelector('[data-stat="tokens"]');tokens.textContent=`${promptCount.toLocaleString()} prompt${cached?` (${cached.toLocaleString()} cached)`:''} · ${tokens.textContent}`;tokens.title='Prompt tokens read (cached tokens in brackets) · tokens generated. Reported by the server when the reply ends.';}
+  if(cached>0){const tokens=row.querySelector('[data-stat="tokens"]');tokens.textContent=`${promptCount.toLocaleString()} prompt (${cached.toLocaleString()} cached) · ${tokens.textContent}`;tokens.title='Prompt tokens read (cached tokens in brackets) · tokens generated. Reported by the server when the reply ends.';}
   row.querySelector('[data-stat="time"]').textContent=elapsedText(metric.durationMs);
   row.querySelector('[data-stat="time"]').title='Elapsed time since this prompt was sent, including tool calls and model requests.';
   row.querySelector('[data-stat="cost"]').textContent=metric.costText;

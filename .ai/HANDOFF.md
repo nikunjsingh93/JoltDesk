@@ -2,6 +2,10 @@
 
 Updated November 27, 2026.
 
+## 0.14.20 polish (December 1, 2026)
+
+The reply footer shows "N prompt (M cached)" only when the server reports cached tokens, so a new chat shows none. Added a Darker theme (current Dark is unchanged), dark backgrounds for dropdown lists (the permission select was white), and a compact composer that is one line and grows to four (`field-sizing: content` in `look.css`; the send hint is hidden). Build: `release-dist/JoltDesk-0.14.20-win-arm64.zip`, SHA-256 `90cb39c722866a31d52c829bde47bde0b46303d5db2beea87a39ff8b885a6b6e`. Verification: `npm test` passed 63 with one existing skip (before the composer change), `ui-check`, `live-stream`, `files-web`, `prompt-progress` and `thinking-format` checks passed, and `packaged-check` passed on the ARM64 build. `ui-check` now checks the one-to-four-line box and that the permission options are not white.
+
 ## Prompt size estimate, draft kept on mode change, model and time per reply (December 1, 2026)
 
 Unreleased. With ik_llama.cpp the user saw only "Processing request · awaiting streamed tokens…", with no token or cache counts. The cause is probably that the server does not stream `prompt_progress` (`return_progress` is a mainline llama.cpp field); this was not confirmed against their server. `approval.ts` now adds `promptChars` to `BOLT_REQUEST`, `server.mjs` sends `promptEstimate` (chars/4) on `generation_start`, and `app.js` `waitingText()` shows "sent ~N tokens (estimate…)" when no real progress arrives. Real progress and the final timings still take precedence. Cached-token counts still appear only if the server reports them (`timings.cache_n` after the reply, or `prompt_progress.cache`).
