@@ -2,6 +2,10 @@
 
 Updated November 27, 2026.
 
+## 0.14.21 gray dividers (December 1, 2026)
+
+Removed accent-colored borders and focus rings (input box, buttons, dropdowns) and made dividers neutral gray (`--rule` in `look.css`, the theme text color at 11%). Build: `release-build/JoltDesk-0.14.21-win-arm64.zip`, SHA-256 `5860ebe37af8884f68dd50c8ae2f10dea8cfa8ea1ce0031e7294dd253c576ba7` (built in `release-build` because a running app locked `release-dist`). Verification: `npm test` passed 63 with one existing skip; `ui-check`, `live-stream`, `files-web`, `prompt-progress`, `thinking-format` and `cache-stability` UI checks passed; `packaged-check` passed on the ARM64 build. Open: the user reported "two arrows in web search" and then dropped it; the cause was never found.
+
 ## 0.14.20 polish (December 1, 2026)
 
 The reply footer shows "N prompt (M cached)" only when the server reports cached tokens, so a new chat shows none. Added a Darker theme (current Dark is unchanged), dark backgrounds for dropdown lists (the permission select was white), and a compact composer that is one line and grows to four (`field-sizing: content` in `look.css`; the send hint is hidden). Build: `release-dist/JoltDesk-0.14.20-win-arm64.zip`, SHA-256 `90cb39c722866a31d52c829bde47bde0b46303d5db2beea87a39ff8b885a6b6e`. Verification: `npm test` passed 63 with one existing skip (before the composer change), `ui-check`, `live-stream`, `files-web`, `prompt-progress` and `thinking-format` checks passed, and `packaged-check` passed on the ARM64 build. `ui-check` now checks the one-to-four-line box and that the permission options are not white.

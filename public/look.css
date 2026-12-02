@@ -1,3 +1,4 @@
+body{--rule:color-mix(in srgb,var(--text) 11%,transparent)}
 /* Flat, quiet look: borderless sidebar rows, soft header, pill composer, muted tool lines. Colors still come from the theme variables. */
 body:not([data-theme]):not(.light){--bg:#1b1b1a;--sidebar:#1b1b1a;--panel:#262624;--panel2:#2e2e2b;--line:#2c2c2a;--text:#ecebe6;--muted:#8d8c86;--user:#2a2a27;--code:#141413}
 aside{border-right:1px solid var(--line);padding:14px 10px 10px}
@@ -9,10 +10,10 @@ aside{border-right:1px solid var(--line);padding:14px 10px 10px}
 .section-label{text-transform:none;letter-spacing:0;font-size:12px;font-weight:600;color:var(--muted);padding:14px 10px 4px}
 .conversation-heading-title{text-transform:none;letter-spacing:0}
 nav button,nav a,.open-chat{border-radius:9px}
-.sidebar-bottom{border-top:0}
+.sidebar-bottom{border-top:1px solid var(--rule)}
 .engine{background:transparent;border:0}
 .settings-button{border:0;border-radius:9px}
-header{border-bottom:0;background:transparent}
+header{border-bottom:1px solid var(--rule);background:transparent}
 .breadcrumb .slash{display:none}.breadcrumb #project-label{display:none}
 .breadcrumb strong{font-weight:500;font-size:14px}
 .composer{border-radius:26px;background:var(--panel);border:1px solid var(--line);box-shadow:none}
@@ -35,3 +36,9 @@ select,select option,select optgroup{background-color:var(--panel);color:var(--t
 .composer .send{width:30px;height:30px;border-radius:50%;font-size:18px}
 .send-hint{display:none}
 .composer-wrap{padding-bottom:8px}
+/* Neutral gray dividers and focus rings, never accent-colored. */
+input:focus,textarea:focus,select:focus,.composer:focus-within{border-color:var(--line)}
+.composer,.composer:focus-within{border-color:var(--line)}
+button:focus-visible,select:focus-visible{outline:1px solid var(--line);outline-offset:0}
+aside,header,.work-panel,.engine,.divider,.footnote,.project-chats,.saved-api-card,.inspector-file,.worker-progress-row,footer,#settings-dialog .dialog-top{border-color:var(--rule)}.work-panel-heading{border-color:var(--rule)}
+.markdown blockquote{border-left-color:var(--line)}
