@@ -9,7 +9,9 @@ import path from 'node:path';
 const page=(title,body,script='')=>`<!doctype html><title>${title}</title><body style="font-family:sans-serif;margin:20px">${body}<script>${script}</script></body>`;
 const site=http.createServer((req,res)=>{
   const url=new URL(req.url,'http://x');
+  if(url.pathname==='/gone.js'){res.writeHead(404);res.end();return;}
   res.writeHead(200,{'Content-Type':'text/html'});
+  if(url.pathname==='/broken'){res.end(page('Broken server page','<script src="/gone.js"></script>','console.warn("careful");Promise.reject(new Error("boom"));'));return;}
   if(url.pathname==='/results'){
     const items=Array.from({length:40},(_,i)=>`<p>Item ${i+1}: ${url.searchParams.get('q')} model ${i+1}</p>`).join('');
     res.end(page('Results',`<main><h1>Results for ${url.searchParams.get('q')}</h1><button id="add">Add to cart</button><p id="cart">Cart is empty</p><label>Password <input type="password" id="pw"></label>${items}<p id="end">End of results</p></main>`,
@@ -114,6 +116,27 @@ try{
   assert.match(result.error,/outside the public web|standard port/);
   result=await agent('browser-open',{url:'ftp://example.com/'});
   assert.match(result.error,/web pages and local files/);
+  // The agent sees why a page is broken: script errors, console output and failed loads.
+  const broken=path.join(dir,'broken.html');
+  await fs.writeFile(broken,'<!doctype html><title>Broken</title><canvas></canvas><script src="missing-lib.js"></script><script>console.log("starting");missingFunction();</script>');
+  result=await agent('browser-open',{url:broken});
+  assert.equal(result.error,undefined,result.error);
+  const listed=entries=>entries.map(e=>e.level+' '+e.text).join('\n');
+  assert.match(listed(result.ok.console),/error .*missingFunction is not defined/);
+  result=await agent('browser-console');
+  assert.match(listed(result.ok.console),/info starting/);
+  console.log('Local file console:\n'+listed(result.ok.console));
+  result=await agent('browser-screenshot');
+  assert.match(listed(result.ok.console),/missingFunction/);
+  result=await agent('browser-open',{url:origin+'/broken'});
+  result=await agent('browser-console');
+  console.log('Local server console:\n'+listed(result.ok.console));
+  assert.match(listed(result.ok.console),/Failed to load .*gone.js.*404|404.*gone.js/);
+  assert.match(listed(result.ok.console),/warning careful/);
+  assert.match(listed(result.ok.console),/boom/);
+  // A fresh page starts with an empty log.
+  result=await agent('browser-open',{url:origin+'/results?q=x'});
+  assert.deepEqual(result.ok.console,[]);
   console.log('BROWSER ACTIONS UI PASS: open, numbered elements, type with Enter, click, password and stale-element refusals, scroll, keys, screenshot, local files with permission, LAN and scheme blocks.');
 }finally{
   await app?.close();

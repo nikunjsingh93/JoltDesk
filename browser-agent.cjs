@@ -100,7 +100,8 @@ function createBrowserAgent({getActiveTab,createTab,waitForLoad,reveal,isAttache
     for(let i=0;i<20&&!isAttached(tab);i++)await sleep(50);
     return tab;
   }
-  const snapshot=(tab,maxText=6000,maxItems=60)=>call(tab,snapshotPage,maxText,maxItems);
+  const problems=tab=>(tab.log||[]).filter(entry=>entry.level==='error'||entry.level==='warning').slice(-15);
+  const snapshot=async(tab,maxText=6000,maxItems=60)=>({...await call(tab,snapshotPage,maxText,maxItems),console:problems(tab)});
   // Waits for a navigation that the action may have started, then for the page to settle.
   async function settle(tab,signal){
     const contents=tab.view.webContents;
@@ -145,6 +146,7 @@ function createBrowserAgent({getActiveTab,createTab,waitForLoad,reveal,isAttache
     const contents=tab.view.webContents;
     switch(kind){
       case 'browser-read':return checkedSnapshot(tab,12000,80);
+      case 'browser-console':return {url:contents.getURL(),title:contents.getTitle(),console:(tab.log||[]).slice(-60)};
       case 'browser-click':{
         mouseClick(contents,await target(tab,Number(input.element)));
         await settle(tab,signal);
@@ -186,7 +188,7 @@ function createBrowserAgent({getActiveTab,createTab,waitForLoad,reveal,isAttache
         if(!image||image.isEmpty())throw new Error('The browser could not take a screenshot of this page. Show the JoltDesk window and try again.');
         if(image.getSize().width>1280)image=image.resize({width:1280});
         checkPage(tab);
-        return {url:contents.getURL(),title:contents.getTitle(),image:image.toJPEG(72).toString('base64'),mimeType:'image/jpeg'};
+        return {url:contents.getURL(),title:contents.getTitle(),image:image.toJPEG(72).toString('base64'),mimeType:'image/jpeg',console:problems(tab)};
       }
       default:throw new Error('Unknown browser tool.');
     }

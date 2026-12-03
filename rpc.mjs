@@ -24,7 +24,7 @@ export class Rpc extends EventEmitter {
       tools.push('grep','find','ls');
       if(webAccess)tools.push('web_search','browse_page');
       if(delegateAccess)tools.push('delegate_tasks');
-      if(webAccess?.browser)tools.push('browser_open','browser_read','browser_click','browser_type','browser_press','browser_scroll','browser_screenshot');
+      if(webAccess?.browser)tools.push('browser_open','browser_read','browser_console','browser_click','browser_type','browser_press','browser_scroll','browser_screenshot');
       args.push('--tools',tools.join(','));
     }
     else if(mode === 'chat') args.push('--no-tools');

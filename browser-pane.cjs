@@ -7,6 +7,12 @@ const PARTITION='persist:joltdesk-browser';
 const HOME=process.env.BOLT_BROWSER_HOME||'https://duckduckgo.com/';
 const READ_WORLD=1999;
 const isWeb=url=>/^https?:\/\//i.test(url);
+const MAX_LOG=100;
+// Keeps what the page printed and what failed to load, for the agent's console tool.
+function record(tab,level,text,source='',line=0){
+  tab.log.push({level,text:String(text).slice(0,600),source:String(source||'').slice(-160),line:Number(line)||0});
+  if(tab.log.length>MAX_LOG)tab.log.shift();
+}
 
 function normalizeAddress(input){
   const text=String(input||'').trim();
@@ -48,6 +54,10 @@ function createBrowserPane({window,appOrigin,checkAgentUrl}){
   ses.setPermissionCheckHandler((_contents,permission)=>allowed.has(permission));
   ses.on('will-download',(_event,item)=>emit({type:'notice',text:`Downloading ${item.getFilename()}…`}));
 
+  const requestFailed=(details,reason)=>{const tab=tabs.find(t=>t.view.webContents.id===details.webContentsId);if(tab)record(tab,'error',`Failed to load ${details.resourceType}: ${details.url.slice(0,300)} (${reason})`);};
+  ses.webRequest.onCompleted(details=>{if(details.statusCode>=400)requestFailed(details,'HTTP '+details.statusCode);});
+  ses.webRequest.onErrorOccurred(details=>{if(details.error!=='net::ERR_ABORTED')requestFailed(details,details.error);});
+
   const emit=message=>{if(!window.isDestroyed())window.webContents.send('browser:event',message);};
   const tabState=tab=>{
     const contents=tab.view.webContents;
@@ -76,7 +86,7 @@ function createBrowserPane({window,appOrigin,checkAgentUrl}){
   function createTab(url,{activate=true,agent=false}={}){
     const view=new WebContentsView({webPreferences:{partition:PARTITION,sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true,safeDialogs:true}});
     view.setBackgroundColor('#ffffff');
-    const tab={id:++seq,view,agent,pendingUrl:url,attached:false,error:''};
+    const tab={id:++seq,view,agent,pendingUrl:url,attached:false,error:'',log:[]};
     const contents=view.webContents;
     contents.setWindowOpenHandler(({url:target,disposition})=>{
       if(isWeb(target))createTab(target,{activate:disposition!=='background-tab'});
@@ -87,14 +97,16 @@ function createBrowserPane({window,appOrigin,checkAgentUrl}){
       event.preventDefault();
       if(/^mailto:/i.test(target))shell.openExternal(target);
     });
-    contents.on('did-start-navigation',(_e,_url,_inPage,isMain)=>{if(isMain&&tab.error){tab.error='';layout();push();}});
+    contents.on('did-start-navigation',(_e,_url,inPage,isMain)=>{if(isMain&&!inPage)tab.log=[];if(isMain&&tab.error){tab.error='';layout();push();}});
+    // Includes uncaught exceptions, syntax errors and unhandled rejections.
+    contents.on('console-message',event=>{if(!String(event.sourceId).startsWith('node:electron'))record(tab,event.level,event.message,event.sourceId,event.lineNumber);});
     contents.on('did-fail-load',(_e,code,description,_url,isMain)=>{if(isMain&&code!==-3){tab.error=description||'The page could not load.';layout();push();}});
     contents.on('render-process-gone',()=>{tab.error='This page stopped responding. Reload to try again.';layout();push();});
     for(const name of ['did-start-loading','did-stop-loading','did-navigate','did-navigate-in-page','page-title-updated'])contents.on(name,push);
     contents.on('before-input-event',(event,input)=>{
       if(input.type!=='keyDown')return;
       const ctrl=input.control||input.meta,key=input.key.toLowerCase();
-      const command=ctrl&&key==='l'?'focus-address':ctrl&&key==='t'?'new-tab':ctrl&&key==='w'?'close-tab':(ctrl&&key==='r')||key==='f5'?'reload':input.alt&&key==='arrowleft'?'back':input.alt&&key==='arrowright'?'forward':'';
+      const command=key==='f12'||(ctrl&&input.shift&&key==='i')?'devtools':ctrl&&key==='l'?'focus-address':ctrl&&key==='t'?'new-tab':ctrl&&key==='w'?'close-tab':(ctrl&&key==='r')||key==='f5'?'reload':input.alt&&key==='arrowleft'?'back':input.alt&&key==='arrowright'?'forward':'';
       if(!command)return;
       event.preventDefault();
       if(command==='focus-address'){window.webContents.focus();emit({type:'focus-address'});}
@@ -153,6 +165,7 @@ function createBrowserPane({window,appOrigin,checkAgentUrl}){
       case 'forward':if(contents?.navigationHistory.canGoForward())contents.navigationHistory.goForward();return null;
       case 'reload':contents?.reload();return null;
       case 'stop':contents?.stop();return null;
+      case 'devtools':contents?.openDevTools({mode:'detach'});return null;
       case 'open-external':{const url=contents?.getURL();if(url&&isWeb(url))shell.openExternal(url);return null;}
       case 'read':return read(tab,30000);
       default:throw new Error('Unknown browser command.');

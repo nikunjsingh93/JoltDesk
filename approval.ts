@@ -69,18 +69,21 @@ export default function(pi: any) {
   const webKey=process.env.BOLT_WEB_KEY;
   const delegateUrl=process.env.BOLT_DELEGATE_URL,delegateKey=process.env.BOLT_DELEGATE_KEY;
   const browserActions=['browser_click','browser_type','browser_press'];
-  const browserTools=['browser_open','browser_read','browser_click','browser_type','browser_press','browser_scroll','browser_screenshot'];
+  const browserTools=['browser_open','browser_read','browser_console','browser_click','browser_type','browser_press','browser_scroll','browser_screenshot'];
   const webTools=['web_search','browse_page',...browserTools];
   let webEnabled=false;
   // Clicking and typing need one approval per chat unless the user chose bypass.
   let browserApproved=false;
   const object=(properties:any,required:string[]=[])=>({type:'object',properties,required,additionalProperties:false});
   const element={type:'integer',description:'Element number from the latest listing'};
+  const logLines=(entries:any[])=>entries.map(e=>`[${e.level}] ${e.text}${e.source?` (${e.source}${e.line?':'+e.line:''})`:''}`).join('\n');
+  // Errors travel with every page result, so a broken page is not judged from its looks alone.
+  const problemText=(result:any)=>result.console?.length?`\n\nConsole errors and warnings from this page (fix the cause before judging a screenshot):\n${logLines(result.console)}`:'';
   // Formats a browser snapshot: page text plus numbered elements the agent can act on.
   const pageText=(result:any)=>{
     const scroll=result.scroll&&result.scroll.height>result.scroll.view+8
       ?`\nScroll: ${Math.round(100*(result.scroll.top+result.scroll.view)/result.scroll.height)}% of the page is above the bottom of the window${result.scroll.top+result.scroll.view<result.scroll.height-8?', more below':''}.`:'';
-    return `${result.title}\n${result.url}${scroll}\n\nPage text:\n${result.text||'(no text)'}\n\nInteractive elements (use the number with browser_click or browser_type):\n${result.elements||'(none found)'}`;
+    return `${result.title}\n${result.url}${scroll}\n\nPage text:\n${result.text||'(no text)'}\n\nInteractive elements (use the number with browser_click or browser_type):\n${result.elements||'(none found)'}${problemText(result)}`;
   };
   if(webUrl&&webKey){
     const browser=process.env.BOLT_BROWSER==='1';
@@ -90,6 +93,7 @@ export default function(pi: any) {
       ...(browser?[
         {name:'browser_open',label:'Open in JoltDesk browser',kind:'browser-open',parameters:object({url:{type:'string',description:'Web address, localhost URL, or full path of a local file'}},['url']),description:'Open a page or local file in JoltDesk’s browser, running its scripts. Use this instead of shell commands to open pages for inspection. Local files require Read files permission; web pages require Web. Returns page text and numbered elements.'},
         {name:'browser_read',label:'Read the browser page',kind:'browser-read',parameters:object({}),description:'Read the open page: text and numbered elements. Use it for the page the user is viewing or to refresh element numbers.'},
+        {name:'browser_console',label:'Read the browser console',kind:'browser-console',parameters:object({}),description:'Read the open page’s console: errors, warnings, logs and failed loads. Check it first when a page is blank or misbehaves.'},
         {name:'browser_click',label:'Click in the browser',kind:'browser-click',parameters:object({element},['element']),description:'Click a numbered element on the open page. Returns the updated page.'},
         {name:'browser_type',label:'Type in the browser',kind:'browser-type',parameters:object({element,text:{type:'string'},submit:{type:'boolean',description:'Press Enter after typing'},clear:{type:'boolean',description:'Replace existing text (default true)'}},['element','text']),description:'Type into a numbered text field, optionally pressing Enter. Returns the updated page. Never for passwords.'},
         {name:'browser_press',label:'Press a key in the browser',kind:'browser-press',parameters:object({key:{type:'string',enum:['Enter','Tab','Escape','Backspace','Delete','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Home','End']}},['key']),description:'Press a key on the open page. Returns the updated page.'},
@@ -113,7 +117,8 @@ export default function(pi: any) {
           }
           const sources=/^https?:/.test(result.url||'')?[{url:result.url,title:result.title}]:[];
           if(tool.kind==='browse')return {content:[{type:'text',text:result.title+'\n'+result.url+'\n\n'+result.text+'\n\nLinks:\n'+result.links.map((link:any)=>link.title+' — '+link.url).join('\n')}],details:{sources}};
-          if(tool.kind==='browser-screenshot')return {content:[{type:'image',data:result.image,mimeType:result.mimeType},{type:'text',text:`Screenshot of ${result.title}\n${result.url}`}],details:{sources}};
+          if(tool.kind==='browser-screenshot')return {content:[{type:'image',data:result.image,mimeType:result.mimeType},{type:'text',text:`Screenshot of ${result.title}\n${result.url}${problemText(result)}`}],details:{sources}};
+          if(tool.kind==='browser-console')return {content:[{type:'text',text:`Console of ${result.title}\n${result.url}\n\n${result.console?.length?logLines(result.console):'No console messages since the page loaded.'}`}],details:{sources}};
           return {content:[{type:'text',text:pageText(result)}],details:{sources}};
         }
       });

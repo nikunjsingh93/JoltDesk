@@ -61,6 +61,7 @@ export function initBrowserPanel({toast,onAttach,showPanel}){
   $('#browser-forward').onclick=()=>command('forward');
   $('#browser-reload').onclick=()=>command(state.tabs.find(t=>t.id===state.active)?.loading?'stop':'reload');
   $('#browser-external').onclick=()=>command('open-external');
+  $('#browser-devtools').onclick=()=>command('devtools');
   $('#browser-tabs').onclick=e=>{
     const close=e.target.closest('[data-close]');if(close){command('close-tab',Number(close.dataset.close));return;}
     const tab=e.target.closest('[data-tab]');if(tab)command('select-tab',Number(tab.dataset.tab));

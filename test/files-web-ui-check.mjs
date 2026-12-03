@@ -24,6 +24,7 @@ const server=await startServer({
     },
     browser:{agent:async(kind,input,_signal,options)=>{
       webRequests.push({kind,input,options});
+      if(kind==='browser-console')return {url:source.url,title:source.title,console:[{level:'error',text:'Uncaught ReferenceError: koi is not defined',source:'pond.js',line:7}]};
       if(kind==='browser-screenshot')return {url:source.url,title:source.title,image:Buffer.from('fake-jpeg').toString('base64'),mimeType:'image/jpeg'};
       return {...source,text:'Rendered page text.',links:[],elements:'[0] button "Go"',scroll:{top:0,view:800,height:2400}};
     }}
@@ -134,7 +135,11 @@ try{
   assert.match(JSON.stringify(provider.requests.at(-1)),/ZmFrZS1qcGVn/);
   // The screenshot appears in the chat, not as an empty result box.
   await expect(page.locator('#messages .tool .tool-image').last()).toHaveAttribute('src','data:image/jpeg;base64,ZmFrZS1qcGVn');
-  for(const name of ['browser_click','browser_type','browser_press','browser_scroll','browser_screenshot'])assert.ok(declared(provider.requests.at(-1)).includes(name),name+' should be offered');
+  provider.tool('browser_console',{});
+  await send('Check the console.');
+  assert.equal(webRequests.at(-1).kind,'browser-console');
+  assert.ok(JSON.stringify(provider.requests.at(-1)).includes('[error] Uncaught ReferenceError: koi is not defined (pond.js:7)'),'the console text should reach the model');
+  for(const name of ['browser_console','browser_click','browser_type','browser_press','browser_scroll','browser_screenshot'])assert.ok(declared(provider.requests.at(-1)).includes(name),name+' should be offered');
   await page.reload();
   await page.locator('.open-chat').click();
   await expect(page.locator('#web-tools')).toBeChecked();
