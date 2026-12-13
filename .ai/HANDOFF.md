@@ -4,11 +4,13 @@ Updated December 13, 2026.
 
 ## MCP servers with Blender and Godot presets (December 13, 2026)
 
-Version 0.14.24. Added `mcp.mjs`, `public/mcp-panel.mjs`, Settings → MCP servers, and a per-chat MCP button (off by default). See the MCP entry in PROJECT.md for the engine behaviors involved.
+Released as 0.14.24 (`release-build/JoltDesk-0.14.24-win-arm64.zip`, SHA-256 `244d9817b7173dc37367da804cad0bdba2cd9a1e09e1a426f2a13b81f12b246e`). Added `mcp.mjs`, `public/mcp-panel.mjs`, Settings → MCP servers, and a per-chat MCP button (off by default). See the MCP entry in PROJECT.md for the engine behaviors involved.
 
 Verification: `npm test` passed 74 with one existing skip, including the new `mcp.test.mjs`. `test/mcp-ui-check.mjs` passed with the real engine and a fixture server (setup errors, tool choice, approvals, Read/Ask/Bypass, hidden tools, a project `.pi/mcp.json` not loading, removal). The cache-stability, skills, files-web, ui, parallel and worker-progress UI checks passed. Through the real engine with a scripted model, Godot 4.8 ran a project, returned output and errors, stopped it and created a scene; Blender 5.3.1 with add-on 2.3 returned scene info, ran Python and returned a render.
 
 A local provider (`stableTools`) ran an MCP tool, and its tool list and system prompt stayed identical after the permission was lowered to Chat only.
+
+Packaged build: `packaged-check` passed, and in the packaged app both presets were set up in Settings and a Godot tool call returned its result through the bundled engine.
 
 Not tested: a real model choosing these tools. Not supported: servers reached by URL, and encrypted storage of custom environment variables.
 
