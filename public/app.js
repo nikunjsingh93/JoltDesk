@@ -8,13 +8,14 @@ import {initGitPanel} from './git-panel.mjs';
 import {initInstructions} from './instructions.mjs';
 import {initTerminalPanel} from './terminal-panel.mjs';
 import {initSkills} from './skills-panel.mjs';
+import {initMcp} from './mcp-panel.mjs';
 import {makeRuntime,reduceBackground,trackTool,collectInspector,updateThinking} from './chat-runtime.mjs';
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let lastDeltaAt=0, config, current, projectId=null, ws, files=[], messages=[], streaming=null, running=false, started=0, chars=0, usage={}, stats={}, approval, generation=0, finalSeconds=0,followChat=true;
 const toolNodes=new Map();
 const chatStates=new Map();
 let promptTotal=0,workerProgress={};
-let changesPanel=null,gitPanel=null,instructionsPanel=null,terminalPanel=null,skillsPanel=null;
+let changesPanel=null,gitPanel=null,instructionsPanel=null,terminalPanel=null,skillsPanel=null,mcpPanel=null;
 function saveCurrentState(){if(!current)return;const s=chatStates.get(current.id);if(!s)return;Object.assign(s,{chat:current,messages,streaming,running,started,chars,usage,stats,finalSeconds,ws,files,workerProgress,draft:$('#prompt').value,followChat,stage:$('#activity-text').textContent,approval});}
 function parkActivity(){const activity=$('#activity');if(activity)$('#activity-parking').append(activity);}
 function mountActivity(message){
@@ -390,7 +391,7 @@ function renderChat(){
   }}
   renderWorkerProgress();
   $('#chat-title').textContent=current?.title||'New conversation';$('#permission').value=current?.mode||'chat';$('#permission').classList.toggle('bypass',current?.mode==='bypass');
-  $('#web-tools').checked=!!current?.webEnabled;
+  $('#web-tools').checked=!!current?.webEnabled;mcpPanel?.renderButton();
   $('#file-menu').hidePopover();
   renderModels();
   if(streaming)mountActivity(streaming);else if(running)mountActivity(messages.findLast(m=>m.role==='assistant'));renderInspector();changesPanel?.refresh();gitPanel?.refresh();instructionsPanel?.refresh();terminalPanel?.refresh();skillsPanel?.refresh();
@@ -402,7 +403,7 @@ $('#scroll-area').addEventListener('scroll',e=>{followChat=atScrollEnd(e.current
 const chatResize=new ResizeObserver(scrollBottom);
 chatResize.observe($('#messages'));
 chatResize.observe($('#scroll-area'));
-function setRunning(value,save=true){if(running&&!value)finalSeconds=(performance.now()-started)/1000;const changed=running!==value;running=value;$('#activity').classList.toggle('hidden',!value);$('#send').textContent=value?'■':'↑';$('#send').classList.toggle('running',value);$('#send').title=value?'Stop this reply':'Send message';$('#model').disabled=value;$('#thinking').disabled=value;$('#web-tools').disabled=value;$('#workers-button').disabled=value;$('#status').textContent=value?'Working':'Ready';if(value&&changed){started=performance.now();lastDeltaAt=0;chars=0;usage={};finalSeconds=0;$('#activity-text').textContent='Waiting for model…';}if(streaming)mountActivity(streaming);updateMetrics();if(save)saveCurrentState();}
+function setRunning(value,save=true){if(running&&!value)finalSeconds=(performance.now()-started)/1000;const changed=running!==value;running=value;$('#activity').classList.toggle('hidden',!value);$('#send').textContent=value?'■':'↑';$('#send').classList.toggle('running',value);$('#send').title=value?'Stop this reply':'Send message';$('#model').disabled=value;$('#thinking').disabled=value;$('#web-tools').disabled=value;$('#workers-button').disabled=value;$('#mcp-button').disabled=value;$('#status').textContent=value?'Working':'Ready';if(value&&changed){started=performance.now();lastDeltaAt=0;chars=0;usage={};finalSeconds=0;$('#activity-text').textContent='Waiting for model…';}if(streaming)mountActivity(streaming);updateMetrics();if(save)saveCurrentState();}
 function updateMetrics(){
   $('#activity').classList.toggle('hidden',!running||!!(streaming?.isThinking&&streaming.el?.querySelector('.thinking-box')));
   const seconds=running?(performance.now()-started)/1000:finalSeconds,estimated=!usage.output&&running,output=usage.output|| (running?Math.ceil(chars/4):stats.tokens?.output||0);
@@ -536,6 +537,7 @@ function onEvent(e){
   if(e.type==='compaction_start'){$('#status').textContent='Compacting context…';$('#activity-text').textContent='Compacting context…';}
   if(e.type==='compaction_end'){$('#status').textContent=e.errorMessage||'Context compacted';}
   if(e.type==='auto_retry_start')$('#activity-text').textContent=`Retry ${e.attempt}/${e.maxAttempts} · ${e.errorMessage}`;
+  if(e.type==='notice')toast(e.message);
   if(e.type==='extension_ui_request')showApproval(e);
   if(e.type==='engine_status')renderEngine(e.engine);
   if(e.type==='engine_updated'){config.models=e.models;config.engine=e.engine;renderModels();toast('Pi-Bolt updated. Reopen your conversation to reconnect.');}
@@ -859,6 +861,7 @@ changesPanel=initChangesPanel({api,toast,currentChat:()=>current,isRunning:()=>r
 gitPanel=initGitPanel({api,toast,currentChat:()=>current,isRunning:()=>running});
 terminalPanel=initTerminalPanel({api,toast,currentChat:()=>current,abortAgent:()=>{if(ws?.readyState===1)ws.send(JSON.stringify({type:'abort'}));}});
 skillsPanel=initSkills({api,toast,currentChat:()=>current,getConfig:()=>config});
+mcpPanel=initMcp({api,toast,currentChat:()=>current,newChat,patchChat,isRunning:()=>running});
 instructionsPanel=initInstructions({api,toast,currentChat:()=>current,getConfig:()=>config,setConfig:value=>{config=value;}});
 initSidePanel({browser:browser.available});
 // Links in replies and sources open in the built-in browser. Ctrl or Shift click uses the default browser.

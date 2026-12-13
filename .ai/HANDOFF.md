@@ -1,6 +1,16 @@
 # JoltDesk development handoff
 
-Updated November 27, 2026.
+Updated December 13, 2026.
+
+## MCP servers with Blender and Godot presets (December 13, 2026)
+
+Version 0.14.24. Added `mcp.mjs`, `public/mcp-panel.mjs`, Settings → MCP servers, and a per-chat MCP button (off by default). See the MCP entry in PROJECT.md for the engine behaviors involved.
+
+Verification: `npm test` passed 74 with one existing skip, including the new `mcp.test.mjs`. `test/mcp-ui-check.mjs` passed with the real engine and a fixture server (setup errors, tool choice, approvals, Read/Ask/Bypass, hidden tools, a project `.pi/mcp.json` not loading, removal). The cache-stability, skills, files-web, ui, parallel and worker-progress UI checks passed. Through the real engine with a scripted model, Godot 4.8 ran a project, returned output and errors, stopped it and created a scene; Blender 5.3.1 with add-on 2.3 returned scene info, ran Python and returned a render.
+
+A local provider (`stableTools`) ran an MCP tool, and its tool list and system prompt stayed identical after the permission was lowered to Chat only.
+
+Not tested: a real model choosing these tools. Not supported: servers reached by URL, and encrypted storage of custom environment variables.
 
 ## Browser console for the agent (December 3, 2026)
 

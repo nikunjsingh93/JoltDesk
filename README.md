@@ -36,6 +36,18 @@ For Unsloth Studio, JoltDesk reads the loaded model's real context length from `
 
 Local model servers such as llama.cpp and Unsloth Studio keep the processed conversation in memory and reuse it while the start of the prompt stays the same. For local APIs, JoltDesk keeps that start fixed. A chat declares only the tools it has needed so far: a new **Chat only** chat sends no tool definitions, and tools are added the first time you raise permissions or turn on **Web**. The list never shrinks, and the system prompt never changes, so switching back and forth does not force the whole conversation to be processed again. Tool descriptions are kept short, and Pi's documentation pointers are left out, so the fixed part of every new chat is about 1,100 tokens smaller. The current permissions go in a short note at the end of the latest message, and a tool that is not allowed is blocked when called. Switching a long chat to another local model reprocesses the whole conversation, because each model has its own cache, so JoltDesk asks first. It shows the size and, once measured, the expected time.
 
+## MCP servers, Blender and Godot
+
+[MCP](https://modelcontextprotocol.io) servers are programs that give the agent extra tools. Add them in **Settings → MCP servers**, then turn them on for a chat with the **MCP** button below the message box. Every chat starts with them off.
+
+- **Blender** needs [uv](https://docs.astral.sh/uv/) and the MCP for Blender add-on. `uvx mcp-for-blender==2.5.2 install-addon` installs or updates the add-on; then enable it in Blender and keep Blender open. JoltDesk turns the server's telemetry off.
+- **Godot** needs [Node.js](https://nodejs.org) and the path of the Godot program or its folder. After updating Godot, choose **Set up again** with the new path.
+- **Custom** runs any MCP server that uses standard input and output. Its environment variables are saved unencrypted. Servers reached by URL are not supported yet.
+
+Each ticked tool adds input tokens to every request. Settings shows an estimate per tool: about 1,420 for the default Blender tools and 670 for Godot. With a local model, turn servers on at the start of a chat, because a later change makes the model read the conversation again.
+
+Servers run with your permissions. **Ask before changes** asks before each tool that can change something, **Read files** allows only Blender and Godot tools known to look things up, and **Chat only** allows none. JoltDesk does not load MCP servers from a project's own files. Undo does not cover changes made by MCP tools.
+
 ## Offline APIs
 
 A chat still opens when its API is offline or has been removed. You can read the whole conversation, and choosing a model from any working API in the model menu continues the same chat there. The status bar shows which API is offline.
@@ -259,7 +271,7 @@ Chat only disables all tools. Read files permits `read`, `grep`, `find`, and `ls
 
 Tool modes are not operating-system sandboxes. Read tools can access paths the agent process can read; approved commands and bypass commands run with your user account's permissions. Files are sent to your selected model API when attached or read by the agent as part of a prompt. The frontend and backend listen only on loopback. An API on localhost can work offline; a remote API needs network access.
 
-Desktop settings, encrypted credentials, and session files are stored in Electron's per-user application-data directory for `joltdesk`. Upgrades reuse an existing Bolt Desktop profile in place. Browser mode stores non-secret state in `.bolt-data` beside the source. Keys are passed to Pi-Bolt through its environment rather than command-line arguments. Your existing `~/.pi/agent` configuration is not changed. Automatically loaded Pi extensions, skills, prompt templates, and MCP servers are disabled for this isolated MVP; only the app-owned permission policy extension is explicitly loaded. Its registered built-in tools are selectively enabled according to the current mode.
+Desktop settings, encrypted credentials, and session files are stored in Electron's per-user application-data directory for `joltdesk`. Upgrades reuse an existing Bolt Desktop profile in place. Browser mode stores non-secret state in `.bolt-data` beside the source. Keys are passed to Pi-Bolt through its environment rather than command-line arguments. Your existing `~/.pi/agent` configuration is not changed. Automatically loaded Pi extensions, skills, prompt templates, and MCP servers are disabled. The app-owned permission policy extension is explicitly loaded, along with the engine’s MCP support in chats where you turn on a server. Its registered built-in tools are selectively enabled according to the current mode.
 
 ## Run or develop from source
 

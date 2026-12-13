@@ -16,6 +16,7 @@ import { attachmentKind, unsupportedAttachment } from './public/attachment-types
 import { delegateTasks } from './subagents.mjs';
 import * as gitOps from './git.mjs';
 import { createTerminals } from './terminal.mjs';
+import { PRESETS as MCP_PRESETS, makeServer, launchSpec, inspectServer, engineServers } from './mcp.mjs';
 import { listSkills, projectSkillRoots, createSkill, importSkill, removeSkill } from './skills.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url));
@@ -224,8 +225,9 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     const profile=chat.connectionId?meta.connections.find(c=>c.id===chat.connectionId):{...connection,models};
     if(!profile)throw new Error('This chat’s API was removed. Select another API to continue.');
     const skillSet=(await chatSkills(chat)).selected,skillKey=skillSet.join('|');
+    const mcpKey=chatMcpKey(chat);
     const existing=runners.get(chat.id);
-    if(existing&&(existing.busy||(existing.boundConnection.id===profile.id&&existing.profileRevision===(profile.revision||0)&&existing.instructionsRevision===(meta.instructionsRevision||0)&&existing.skillKey===skillKey&&existing.workerKey===JSON.stringify(chat.workerSlots||[]))))return existing;
+    if(existing&&(existing.busy||(existing.boundConnection.id===profile.id&&existing.profileRevision===(profile.revision||0)&&existing.instructionsRevision===(meta.instructionsRevision||0)&&existing.skillKey===skillKey&&existing.mcpKey===mcpKey&&existing.workerKey===JSON.stringify(chat.workerSlots||[]))))return existing;
     if(existing){existing.close();runners.delete(chat.id);}
     if(starting.has(chat.id))return starting.get(chat.id);
     const promise=(async()=>{
@@ -253,8 +255,11 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
       const activeWorkers=(chat.workerSlots||[]).map((slot,slotIndex)=>({...slot,slotIndex})).filter(slot=>slot.enabled!==false);
       const delegateAccess=!chat._worker&&activeWorkers.length?{url:`http://127.0.0.1:${http.address().port}/internal/chats/${chat.id}/delegate`,key:randomBytes(32).toString('hex'),workers:activeWorkers.map(slot=>({number:slot.slotIndex+1,model:slot.model,connection:meta.connections.find(c=>c.id===slot.connectionId)?.name||'Saved connection'}))}:undefined;
       const workerSessions=chat._worker?path.join(dataDir,'workers','sessions'):sessionDir;if(chat._worker)await fs.mkdir(workerSessions,{recursive:true});
-      const rpc=new Rpc({binary:selectedBinary(),cwd,agentDir:isolatedAgentDir,sessionDir:workerSessions,sessionId:chat.id,key:candidate,mode:chat.mode,extension,serverTimings:profile.provider==='local'&&profile.profile!=='generic',autoOutput:profile.provider==='local'&&profile.maxTokens==='auto'&&!usesDefaultOutputCap(profile),webAccess,skills:skillSet,stableTools:profile.provider==='local',declared:{mode:chat.declaredMode,web:chat.declaredWeb},delegateAccess});
-      rpc.skillKey=skillKey;rpc.workerKey=JSON.stringify(chat.workerSlots||[]);rpc.delegateKey=delegateAccess?.key;
+      const mcp=chat._worker?{active:{},problems:[]}:engineServers(meta.mcpServers||[],chat.mcpServers||[],{safeCwd:mcpDir,chatCwd:cwd});
+      if(Object.keys(mcp.active).length)await fs.mkdir(mcpDir,{recursive:true});
+      for(const problem of mcp.problems)broadcast(chat.id,{type:'notice',message:problem});
+      const rpc=new Rpc({binary:selectedBinary(),cwd,agentDir:isolatedAgentDir,sessionDir:workerSessions,sessionId:chat.id,key:candidate,mode:chat.mode,extension,serverTimings:profile.provider==='local'&&profile.profile!=='generic',autoOutput:profile.provider==='local'&&profile.maxTokens==='auto'&&!usesDefaultOutputCap(profile),webAccess,skills:skillSet,stableTools:profile.provider==='local',declared:{mode:chat.declaredMode,web:chat.declaredWeb},delegateAccess,mcpServers:mcp.active});
+      rpc.skillKey=skillKey;rpc.mcpKey=mcpKey;rpc.workerKey=JSON.stringify(chat.workerSlots||[]);rpc.delegateKey=delegateAccess?.key;
       rpc.webKey=webAccess?.key;
       rpc.webPending=0;
       rpc.boundConnection={...profile};rpc.instructionsRevision=meta.instructionsRevision||0;rpc.models=profileModels;rpc.profileRevision=profile.revision||0;rpc.keySnapshot=candidate;
@@ -509,6 +514,10 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
       chat.workerSlots=req.body.workerSlots.map(slot=>({connectionId:slot.connectionId,model:slot.model,enabled:slot.enabled!==false}));
     }
     if(req.body.webEnabled!==undefined)chat.webEnabled=!!native?.webTools&&req.body.webEnabled===true;
+    if(req.body.mcpServers!==undefined){
+      if(!Array.isArray(req.body.mcpServers)||req.body.mcpServers.some(name=>!(meta.mcpServers||[]).some(s=>s.name===name)))throw new Error('Choose MCP servers that are set up in Settings.');
+      chat.mcpServers=[...new Set(req.body.mcpServers)].sort();
+    }
     await save();res.json(chat);
   });
   // Whether a chat can be deleted now, or the reason it cannot.
@@ -696,6 +705,39 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
   app.post('/api/chats/:id/terminal/clear',async(req,res)=>{terminals.clear(terminalChat(req).id);res.json({ok:true});});
   app.post('/api/chats/:id/terminal/:entry/input',async(req,res)=>{terminals.input(terminalChat(req).id,req.params.entry,req.body.text??'');res.json({ok:true});});
   app.post('/api/chats/:id/terminal/:entry/stop',async(req,res)=>{terminals.stop(terminalChat(req).id,req.params.entry);res.json({ok:true});});
+  // MCP servers. Settings holds the list; each chat turns on the ones it needs.
+  const mcpDir=path.join(dataDir,'mcp');
+  // Changes when a server this chat uses is edited, so its engine restarts before the next request.
+  function chatMcpKey(chat){
+    const names=chat.mcpServers||[];
+    return names.length?JSON.stringify((meta.mcpServers||[]).filter(s=>names.includes(s.name)).map(({name,command,args,env,selected})=>({name,command,args,env,selected}))):'';
+  }
+  const mcpServer=name=>{const server=(meta.mcpServers||[]).find(s=>s.name===name);if(!server)throw new Error('This MCP server is not set up.');return server;};
+  app.get('/api/mcp',(_req,res)=>res.json({
+    servers:meta.mcpServers||[],
+    presets:Object.entries(MCP_PRESETS).map(([id,p])=>({id,label:p.label,needs:p.needs,needsPath:!!p.pathEnv}))
+  }));
+  // Saves a server only after it starts and lists its tools.
+  app.post('/api/mcp',async(req,res)=>{
+    const name=req.body.preset||String(req.body.name||'').trim();
+    const server=await makeServer(req.body,(meta.mcpServers||[]).find(s=>s.name===name));
+    server.tools=await inspectServer(launchSpec(server,{safeCwd:mcpDir,chatCwd:mcpDir}));
+    const servers=meta.mcpServers||=[],index=servers.findIndex(s=>s.name===server.name);
+    if(index>=0)servers[index]=server;else servers.push(server);
+    await save();res.json(server);
+  });
+  app.post('/api/mcp/tools',async(req,res)=>{
+    const server=mcpServer(req.body.name);
+    if(!Array.isArray(req.body.selected))throw new Error('Choose the tools to use.');
+    server.selected=(server.tools||[]).map(t=>t.name).filter(name=>req.body.selected.includes(name));
+    await save();res.json(server);
+  });
+  app.post('/api/mcp/remove',async(req,res)=>{
+    const server=mcpServer(req.body.name);
+    meta.mcpServers=meta.mcpServers.filter(s=>s!==server);
+    for(const chat of meta.chats)if(chat.mcpServers)chat.mcpServers=chat.mcpServers.filter(name=>name!==server.name);
+    await save();res.json({ok:true});
+  });
   // Skills. Personal skills live in <data>/skills. A project's skills load only
   // after the user turns them on for that project.
   const personalSkills=path.join(dataDir,'skills');

@@ -79,7 +79,7 @@
 .new-skill-form{margin:8px 0 10px;padding:10px;border:1px solid var(--line);border-radius:8px}
 .new-skill-form input{padding:7px 9px;font-size:12px;font-family:Consolas,monospace}
 .new-skill-form textarea{display:block;width:100%;margin-top:8px;padding:7px 9px;font-size:12px;line-height:1.5;border:1px solid var(--line);border-radius:8px;resize:vertical}
-#skills-feedback{display:block;font-size:11px;color:var(--accent);margin-top:6px}
+#skills-feedback,#mcp-feedback{display:block;font-size:11px;color:var(--accent);margin-top:6px}
 .composer{position:relative}
 .slash-menu{position:absolute;left:10px;right:10px;bottom:calc(100% + 6px);z-index:15;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);max-height:280px;overflow:auto}
 .slash-menu[hidden]{display:none}
@@ -96,3 +96,10 @@
 .primary-inline:hover{background:#e2efca}
 /* Images in tool results, such as browser screenshots. */
 .tool .tool-image{display:block;max-width:calc(100% - 20px);max-height:420px;margin:0 10px 10px;border:1px solid var(--line);border-radius:6px}
+/* MCP servers in Settings and in the per-chat dialog. */
+#mcp-button[hidden],.skills-settings [hidden]{display:none}
+.mcp-server details{margin:2px 0 8px;font-size:11px}
+.mcp-tool,.mcp-choice{display:flex;align-items:center;gap:8px;margin:0;padding:4px 0;font-size:12px}
+.mcp-tool input,.mcp-choice input{width:auto;margin:0;accent-color:var(--accent)}
+.mcp-tool span,.mcp-choice span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mcp-tool small,.mcp-choice small{margin:0;color:var(--muted)}

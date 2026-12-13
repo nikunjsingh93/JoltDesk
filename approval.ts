@@ -133,13 +133,30 @@ export default function(pi: any) {
         return {content:[{type:'text',text:JSON.stringify(result)}]};
       }});
   }
+  // MCP servers the user turned on for this chat. Their tools are named mcp__<server>__<tool>.
+  let mcp: Record<string,any>={};
+  try{mcp=JSON.parse(process.env.BOLT_MCP||'{}');}catch{}
+  const mcpPrefix=(name: string)=>`mcp__${name.replace(/[^A-Za-z0-9_]/g,'_')}__`;
+  for(const [name,server] of Object.entries(mcp))pi.registerMcpServer(name,server.config);
+  // Finds the server and plain tool name behind an engine tool name, if the user selected the tool.
+  const mcpTool=(toolName: string)=>{
+    for(const [name,server] of Object.entries(mcp)){
+      const prefix=mcpPrefix(name);if(!toolName.startsWith(prefix))continue;
+      const tool=toolName.slice(prefix.length),selected=server.config.toolExposure;
+      if(selected&&selected[tool]!=='direct')return null;
+      return {server:server.label||name,tool,readOnly:server.readOnly?.includes(tool)===true};
+    }
+    return null;
+  };
+  // Sorted, so the order in which servers connect does not change the start of the prompt.
+  const mcpToolNames=(level: string)=>level==='chat'?[]:pi.getAllTools().map((t: any)=>t.name).filter((name: string)=>{const t=mcpTool(name);return t&&(level!=='read'||t.readOnly);}).sort();
   // Local model servers cache the processed prompt by its prefix. For them every tool
   // stays declared in a fixed order and the system prompt never changes, so toggling
   // Web or permissions does not force the whole conversation to be processed again.
   // Permissions are enforced when a tool is called instead.
   const stableTools=process.env.BOLT_STABLE_TOOLS==='1';
   const known=()=>new Set(pi.getAllTools().map((t: any)=>t.name));
-  const toolsFor=(level: string,web: boolean)=>[...(level==='chat'?[]:level==='read'?readTools:fullTools),...(delegateUrl?['delegate_tasks']:[]),...(web?['web_search','browse_page']:[]),...((web||level!=='chat')?browserTools:[])];
+  const toolsFor=(level: string,web: boolean)=>[...(level==='chat'?[]:level==='read'?readTools:fullTools),...(delegateUrl?['delegate_tasks']:[]),...(web?['web_search','browse_page']:[]),...((web||level!=='chat')?browserTools:[]),...mcpToolNames(level)];
   const allowed=()=>{const k=known();return toolsFor(mode!,webEnabled).filter(name=>k.has(name));};
   // A chat declares only the tools it has needed so far, and the set never shrinks:
   // a new chat-only chat sends no tool definitions, and toggling back and forth does
@@ -156,6 +173,8 @@ export default function(pi: any) {
   }
   const report=(ctx: any)=>ctx.ui.notify('BOLT_STATE:'+JSON.stringify({mode,webEnabled,tools:names(),declaredMode,declaredWeb}),'info');
   pi.on('session_start',()=>apply(mode!));
+  // MCP servers connect after the session starts, so pick up their tools before each request.
+  if(Object.keys(mcp).length)pi.on('before_agent_start',()=>{apply(mode!);});
   pi.registerCommand('bolt-capabilities',{description:'Report app permissions',handler:async(_args: string,ctx: any)=>report(ctx)});
   pi.registerCommand('bolt-web',{description:'Set web access for this chat',handler:async(args:string,ctx:any)=>{
     webEnabled=args.trim()==='on'&&!!webUrl&&!!webKey;
@@ -167,6 +186,13 @@ export default function(pi: any) {
     const previous=mode;apply(next);report(ctx);
     if(continuation==='continue'&&modes.indexOf(next)>modes.indexOf(previous!))pi.sendMessage({customType:'bolt-permissions',content:`Application permission update: ${next}. Current tools: ${names().join(', ')||'none'}. Continue the user's unfinished request using these tools. Do not repeat actions already completed successfully. Earlier assistant statements about unavailable tools may be outdated.`,display:false},{triggerTurn:true,deliverAs:'steer'});
   }});
+  // The engine turns on MCP tools by itself when a server connects. Keep only the ones this
+  // request may list, last and in a fixed order, so the cached start of the prompt is stable.
+  const requestTools=(tools: any[],listed: string[])=>{
+    const name=(tool: any)=>tool?.function?.name||tool?.name||'';
+    const external=tools.filter(t=>name(t).startsWith('mcp__')&&listed.includes(name(t))).sort((a,b)=>name(a)<name(b)?-1:1);
+    return [...tools.filter(t=>!name(t).startsWith('mcp__')).map(compactTool),...external];
+  };
   // Rough size of what is sent, so the UI can show an estimate when the server reports no prompt progress.
   const promptChars=(p: any)=>{try{return JSON.stringify(p.messages??p.input??p.instructions??'').length+JSON.stringify(p.tools??[]).length;}catch{return 0;}};
   pi.on('before_provider_request',(event: any,ctx: any)=>{
@@ -181,7 +207,7 @@ export default function(pi: any) {
       const fixed='\n\n<bolt_permissions>The app decides which of the listed tools may run, and the user can change that during the chat. The <bolt_permission_state> note at the end of the latest message is current and overrides anything earlier. A call to a tool that is not allowed is blocked with a reason. Do not claim a file was saved unless a tool succeeded.</bolt_permissions>';
       const state='\n\n<bolt_permission_state>'+notice.trim().replace(/^<bolt_permissions>|<\/bolt_permissions>$/g,'')+'</bolt_permission_state>';
       const payload={...event.payload,stream:true};
-      if(Array.isArray(payload.tools))payload.tools=payload.tools.map(compactTool);
+      if(Array.isArray(payload.tools))payload.tools=requestTools(payload.tools,listed);
       if(process.env.BOLT_LLAMA_TIMINGS==='1'){payload.timings_per_token=true;payload.return_progress=true;}
       if(process.env.BOLT_AUTO_OUTPUT==='1'){delete payload.max_tokens;delete payload.max_completion_tokens;delete payload.max_output_tokens;}
       let first=true;
@@ -196,7 +222,7 @@ export default function(pi: any) {
       return payload;
     }
     const payload={...event.payload,stream:true};
-    if(Array.isArray(payload.tools))payload.tools=payload.tools.map(compactTool);
+    if(Array.isArray(payload.tools))payload.tools=requestTools(payload.tools,listed);
     // llama.cpp servers stream prompt_progress chunks while they read a long prompt.
     if(process.env.BOLT_LLAMA_TIMINGS==='1'&&ctx.model?.provider==='bolt-local'){payload.timings_per_token=true;payload.return_progress=true;}
     if(process.env.BOLT_AUTO_OUTPUT==='1'&&ctx.model?.provider==='bolt-local'){delete payload.max_tokens;delete payload.max_completion_tokens;delete payload.max_output_tokens;}
@@ -240,6 +266,14 @@ export default function(pi: any) {
       const allowed=await ctx.ui.confirm('Allow browser actions?',`The agent wants to ${event.toolName.replace('browser_','')} in the JoltDesk browser:\n\n${JSON.stringify(event.input,null,2)}\n\nAllowing applies to the rest of this chat. The agent can never type into password fields.`);
       if(!allowed)return {block:true,reason:'User declined browser actions.'};
       browserApproved=true;
+    }
+    const external=mcpTool(event.toolName);
+    if(external){
+      if(external.readOnly||mode==='bypass')return;
+      // Text such as scripts is shown as written, so it can be read before it is allowed.
+      const details=Object.entries(event.input||{}).map(([key,value])=>`${key}: ${typeof value==='string'?(value.includes('\n')?'\n'+value:value):JSON.stringify(value,null,2)}`).join('\n');
+      if(!await ctx.ui.confirm(`Allow ${external.server}: ${external.tool}?`,details||'No details were given.'))return {block:true,reason:'User declined this tool action.'};
+      return;
     }
     if(!['write','edit','bash','powershell'].includes(event.toolName))return;
     const shell=event.toolName==='bash'||event.toolName==='powershell';
