@@ -5,7 +5,7 @@ const {createWebTools,assertPublicAddress}=require('./web-tools.cjs');
 const {createBrowserPane}=require('./browser-pane.cjs');
 const {desktopDataDir}=require('./desktop-profile.cjs');
 const {windowOptions,trackWindow}=require('./window-state.cjs');
-let backend,mainWindow,browserPane;
+let backend,mainWindow,browserPane,lastFolder;
 const windowsAppId='local.bolt.desktop';
 if(process.platform==='win32')app.setAppUserModelId(windowsAppId);
 const dataPath=desktopDataDir(app.getPath('appData'),process.env.BOLT_DATA_DIR);
@@ -27,7 +27,8 @@ app.whenReady().then(async()=>{
   const native={
     webTools:createWebTools(BrowserWindow),
     browser:{agent:(kind,input,signal,options)=>{if(!browserPane)throw new Error('The JoltDesk browser is not ready.');return browserPane.agent(kind,input,signal,options);}},
-    pickFolder:async()=>{const r=await dialog.showOpenDialog({properties:['openDirectory']});return r.canceled?'':r.filePaths[0];},
+    // Electron 43+ opens dialogs in Downloads unless given a path, so keep the last location.
+    pickFolder:async()=>{const r=await dialog.showOpenDialog({properties:['openDirectory'],defaultPath:lastFolder});if(r.canceled)return '';lastFolder=path.dirname(r.filePaths[0]);return r.filePaths[0];},
     async fileAction(action,file){
       if(action==='reveal'){shell.showItemInFolder(file);return;}
       if(action==='open-with'&&process.platform==='win32'){

@@ -99,7 +99,8 @@ function createBrowserPane({window,appOrigin,checkAgentUrl}){
     });
     contents.on('did-start-navigation',(_e,_url,inPage,isMain)=>{if(isMain&&!inPage)tab.log=[];if(isMain&&tab.error){tab.error='';layout();push();}});
     // Includes uncaught exceptions, syntax errors and unhandled rejections.
-    contents.on('console-message',event=>{if(!String(event.sourceId).startsWith('node:electron'))record(tab,event.level,event.message,event.sourceId,event.lineNumber);});
+    // Electron's own development warnings are not page output; newer versions report them with the page's URL.
+    contents.on('console-message',event=>{if(!String(event.sourceId).startsWith('node:electron')&&!/^(%c)?Electron Security Warning/.test(event.message))record(tab,event.level,event.message,event.sourceId,event.lineNumber);});
     contents.on('did-fail-load',(_e,code,description,_url,isMain)=>{if(isMain&&code!==-3){tab.error=description||'The page could not load.';layout();push();}});
     contents.on('render-process-gone',()=>{tab.error='This page stopped responding. Reload to try again.';layout();push();});
     for(const name of ['did-start-loading','did-stop-loading','did-navigate','did-navigate-in-page','page-title-updated'])contents.on(name,push);

@@ -1,6 +1,14 @@
 # JoltDesk development handoff
 
-Updated December 13, 2026.
+Updated December 14, 2026.
+
+## Electron 45 upgrade (December 14, 2026)
+
+Unreleased and uncommitted. Electron went from 39.8.10 (Chromium 142) to 45.7.0 (Chromium 156) because Best Buy product pages failed in the built-in browser with `ERR_HTTP2_PROTOCOL_ERROR`. On this PC the page failed on 39 and loaded on 45 with the same browser settings. The home page loaded on both.
+
+Changes: `package.json` and lockfile; `desktop.cjs` keeps the folder picker's last location in memory (Electron 43+ defaults to Downloads); `browser-pane.cjs` drops Electron's development security warning from the page console, because 45 no longer reports it with a `node:electron` source.
+
+Verification: `npm test` passed 74 with one existing skip. A credential encrypted by the packaged 0.14.24 app (39.8.10) decrypted on 45.7.0. `packaged-check` and `window-state-check` passed on an ARM64 build in `work/e45-build`. All UI checks passed except two that also fail on 39: `chat-refinements-check` (expects the send hint hidden since 0.14.20) and `updater-ui-check` (needs `work/latest-release.json` from `test/cache-update-fixtures.mjs`). `unsloth-thinking-ui-check` is flaky on both versions. Not tested: the folder dialog by hand, and x64. Next: commit and release.
 
 ## MCP servers with Blender and Godot presets (December 13, 2026)
 

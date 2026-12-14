@@ -1,6 +1,6 @@
 {
   "name": "joltdesk",
-  "version": "0.14.24",
+  "version": "0.15.0",
   "private": true,
   "type": "module",
   "description": "A desktop workspace for local and remote AI models, powered by Pi-Bolt.",
@@ -29,7 +29,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.56.1",
-    "electron": "^39.0.0",
+    "electron": "^45.7.0",
     "electron-builder": "^26.0.12",
     "esbuild": "^0.28.2"
   },
