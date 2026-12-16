@@ -18,6 +18,7 @@ import * as gitOps from './git.mjs';
 import { createTerminals } from './terminal.mjs';
 import { PRESETS as MCP_PRESETS, makeServer, launchSpec, inspectServer, engineServers } from './mcp.mjs';
 import { listSkills, projectSkillRoots, createSkill, importSkill, removeSkill } from './skills.mjs';
+const COMPACT_TIMEOUT=2*60*60*1000;
 
 const root=path.dirname(fileURLToPath(import.meta.url));
 const appVersion=JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8')).version;
@@ -162,6 +163,18 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
   let auditQueue=Promise.resolve();
   const audit=(event)=>{auditQueue=auditQueue.then(async()=>{const file=path.join(dataDir,'diagnostics.jsonl');try{if((await fs.stat(file)).size>2000000)await fs.rename(file,path.join(dataDir,'diagnostics.previous.jsonl'));}catch{}await fs.appendFile(file,JSON.stringify({at:new Date().toISOString(),...event})+'\n');}).catch(()=>{});};
   const broadcast=(id,event)=>{const rpc=runners.get(id);if(rpc){event.seq=++rpc.eventSeq;if(rpc.viewState)reduceBackground(rpc.viewState,event);}for(const ws of subscribers.get(id)||[]) if(ws.readyState===1)ws.send(JSON.stringify(event));};
+  // After a compaction the engine reports the context size as unknown until the next reply.
+  // Use its own estimate, or the size of the kept messages if the engine restarted since.
+  async function sessionStats(rpc){
+    const stats=await rpc.command('get_session_stats'),usage=stats?.contextUsage;
+    if(!usage||usage.tokens!==null)return stats;
+    let estimate=rpc.compactedTokens;
+    if(!(estimate>0)){
+      const {messages}=await rpc.command('get_messages');
+      if(messages.some(m=>m.role==='compactionSummary'))estimate=Math.ceil(messages.reduce((n,m)=>n+JSON.stringify(m.content??m.summary??'',(key,value)=>key==='data'?undefined:value).length,0)/4);
+    }
+    return estimate>0?{...stats,contextUsage:{...usage,estimatedTokens:estimate}}:stats;
+  }
   const endpointStatuses=new Map(),endpointChecks=new Map();
   const config=()=>({version:appVersion,refreshing:!!startupRefresh,instructions:meta.instructions||'',connected,connection,connections:meta.connections.map(c=>({...c,status:endpointStatuses.get(c.id)||{state:'saved'},hasSavedKey:!!secrets[credentialId(c)],hasSessionKey:!!sessionKeys[credentialId(c)]})),runningChats:[...runners].filter(([,r])=>r.busy).map(([id])=>id),connectionError,connectionNote,preferredModel:meta.preferredModels?.[credentialId(connection)]||null,hasSavedKey:!!secrets[credentialId(connection)],secureStorage:!!vault,models,projects:meta.projects,chats:meta.chats,binary:selectedBinary(),native:!!native,webAvailable:!!native?.webTools,browserAvailable:!!native?.browser,engine:engine?.status()||null,customEngine:!!meta.binary});
   function rememberProfile(){if(!connection.id)return;const i=meta.connections.findIndex(c=>c.id===connection.id);const p={...connection,models};if(i<0)meta.connections.push(p);else meta.connections[i]=p;meta.connection=connection;if(connected)endpointStatuses.set(connection.id,{state:'connected',checkedAt:Date.now()});}
@@ -278,6 +291,8 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
         if(e.type==='extension_ui_request'&&e.method==='notify'&&e.message?.startsWith('BOLT_RESPONSE:')){audit({type:'provider_response',chatId:chat.id,elapsedMs:rpc.requestStarted?performance.now()-rpc.requestStarted:null,...JSON.parse(e.message.slice(14))});return;}
         if(e.type==='extension_ui_request'&&e.method==='notify'&&e.message?.startsWith('BOLT_SNAPSHOT:')){if(rpc.turn){try{checkpoints.snapshot(rpc.turn,JSON.parse(e.message.slice(14))).catch(()=>{});}catch{}}return;}
         if(e.type==='extension_ui_request'&&e.method==='notify'&&e.message?.startsWith('BOLT_PROGRESS:')){if(rpc.firstDelta===null){rpc.promptProgressSeen=true;try{broadcast(chat.id,{type:'prompt_progress',...JSON.parse(e.message.slice(14))});}catch{}}return;}
+        if(e.type==='extension_ui_request'&&e.method==='notify'&&e.message?.startsWith('BOLT_COMPACTION:')){try{broadcast(chat.id,{type:'compaction_progress',...JSON.parse(e.message.slice(16))});}catch{}return;}
+        if(e.type==='compaction_end'&&e.result)rpc.compactedTokens=Number(e.result.estimatedTokensAfter)||null;
         if(e.type==='extension_ui_request'&&e.method==='notify'&&e.message?.startsWith('BOLT_TIMINGS:')){rpc.serverTimings=JSON.parse(e.message.slice(13));broadcast(chat.id,{type:'generation_timing',timings:rpc.serverTimings});return;}
         if(e.type==='extension_ui_request'&&e.method==='confirm')rpc.pendingApproval=e.id;
         if(e.type==='message_start'&&e.message?.role==='assistant'){rpc.messageStarted=rpc.requestStarted??performance.now();e.timing={elapsedMs:performance.now()-rpc.messageStarted};}
@@ -301,7 +316,7 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
           if(e.type==='tool_execution_update')terminals.agentOutput(chat.id,e.toolCallId,outputText(e.partialResult));
           if(e.type==='tool_execution_end')terminals.agentEnd(chat.id,e.toolCallId,{text:outputText(e.result),exitCode:e.result?.structuredContent?.exit_code,isError:!!e.isError});
         }
-        if(e.type==='agent_settled'){rpc.busy=false;finishTurn(chat.id,rpc);refreshStudioContext(chat,rpc).catch(()=>{});terminals.agentSettled(chat.id);rpc.command('get_session_stats').then(s=>broadcast(chat.id,{type:'stats',data:s})).catch(()=>{});}
+        if(e.type==='agent_settled'){rpc.busy=false;finishTurn(chat.id,rpc);refreshStudioContext(chat,rpc).catch(()=>{});terminals.agentSettled(chat.id);sessionStats(rpc).then(s=>broadcast(chat.id,{type:'stats',data:s})).catch(()=>{});}
         if(e.type==='message_end'&&e.message?.role==='assistant'&&e.message.errorMessage&&e.message.stopReason!=='aborted')broadcast(chat.id,{type:'app_error',message:e.message.errorMessage});
         broadcast(chat.id,e);
       });
@@ -573,9 +588,9 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     catch(error){
       const profile=meta.connections.find(c=>c.id===chat.connectionId);
       return res.json({messages:await savedMessages(chat.id),stats:{},state:null,busy:false,sequence:0,live:null,approval:null,replyMetrics:await replyMetrics(chat.id),offline:{kind:'engine',api:profile?.name||'This chat’s API',message:error.message}});
-    }const [messages,stats,state]=await Promise.all([rpc.command('get_messages'),rpc.command('get_session_stats'),rpc.command('get_state')]);
-    const metrics=await replyMetrics(chat.id),live=rpc.viewState?.streaming;
-    res.json({messages:messages.messages,stats,state,busy:rpc.busy,sequence:rpc.eventSeq,live:live?{...live,elapsedMs:performance.now()-live.startedAt,turnElapsedMs:rpc.turnStarted==null?null:performance.now()-rpc.turnStarted,firstDeltaMs:rpc.firstDelta,thinkingDurationMs:rpc.thinkingMs+(rpc.thinkingStart!==null?performance.now()-rpc.thinkingStart:0)}:null,approval:rpc.viewState?.approval,workerProgress:rpc.viewState?.workerProgress||{},capabilities:rpc.capabilities,replyMetrics:metrics});
+    }const [messages,stats,state]=await Promise.all([rpc.command('get_messages'),sessionStats(rpc),rpc.command('get_state')]);
+    const metrics=await replyMetrics(chat.id),live=rpc.viewState?.streaming,compaction=rpc.viewState?.compaction;
+    res.json({messages:messages.messages,stats,state,busy:rpc.busy&&!rpc.compacting,compaction:compaction?.active?{...compaction,elapsedMs:performance.now()-compaction.startedAt}:null,sequence:rpc.eventSeq,live:live?{...live,elapsedMs:performance.now()-live.startedAt,turnElapsedMs:rpc.turnStarted==null?null:performance.now()-rpc.turnStarted,firstDeltaMs:rpc.firstDelta,thinkingDurationMs:rpc.thinkingMs+(rpc.thinkingStart!==null?performance.now()-rpc.thinkingStart:0)}:null,approval:rpc.viewState?.approval,workerProgress:rpc.viewState?.workerProgress||{},capabilities:rpc.capabilities,replyMetrics:metrics});
   });
   const checkpointChat=req=>{const chat=meta.chats.find(c=>c.id===req.params.id);if(!chat)throw new Error('Chat not found');return chat;};
   app.get('/api/chats/:id/checkpoints',async(req,res)=>{checkpointChat(req);res.json({turns:await checkpoints.list(req.params.id)});});
@@ -857,6 +872,7 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
         if(!rpc.busy){await refreshStudioContext(chat,rpc).catch(()=>{});rpc=await runner(chat);}
         if(/^\s*\/bolt-(permissions|capabilities|web)\b/.test(msg.message||''))throw new Error('Use the chat controls to change tool permissions.');
         if(!rpc.models.length||(rpc.boundConnection.provider==='openai'&&!rpc.keySnapshot))throw new Error('Connect this chat’s model API in Settings first.');
+        if(rpc.compacting)throw new Error('Wait for the context to finish compacting.');
         if(rpc.busy)throw new Error('A response is already running.');
         rpc.busy=true;rpc.turnStarted=performance.now();
         try{
@@ -899,7 +915,16 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
         if(rpc.busy)return;
         const selected=rpc.models.find(m=>m.id===chat.model);if(selected)await rpc.command('set_model',{provider:selected.provider,modelId:chat.model});
         const levels=await rpc.command('get_available_thinking_levels');ws.send(JSON.stringify({type:'model_state',levels:levels.levels,state:await rpc.command('get_state')}));
-      }else if(msg.type==='compact'){if(rpc.busy)throw new Error('Wait for the response to finish.');await rpc.command('compact',{},120000);ws.send(JSON.stringify({type:'stats',data:await rpc.command('get_session_stats')}));}
+      }else if(msg.type==='compact'){
+        if(rpc.compacting)throw new Error('The context is already being compacted.');
+        if(rpc.busy)throw new Error('Wait for the response to finish.');
+        // Busy keeps the engine from being replaced or prompted meanwhile. A slow local model can take many minutes.
+        rpc.busy=rpc.compacting=true;
+        try{await rpc.command('compact',{},COMPACT_TIMEOUT);}
+        catch(error){if(!rpc.viewState.compaction?.aborted)throw error;}
+        finally{rpc.busy=rpc.compacting=false;}
+        broadcast(id,{type:'stats',data:await sessionStats(rpc)});
+      }
     }catch(e){ws.send(JSON.stringify({type:'app_error',message:e.message}));}});
   });
   app.use('/vendor',express.static(path.join(root,'node_modules')));

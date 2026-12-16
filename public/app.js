@@ -9,14 +9,14 @@ import {initInstructions} from './instructions.mjs';
 import {initTerminalPanel} from './terminal-panel.mjs';
 import {initSkills} from './skills-panel.mjs';
 import {initMcp} from './mcp-panel.mjs';
-import {makeRuntime,reduceBackground,trackTool,collectInspector,updateThinking} from './chat-runtime.mjs';
+import {makeRuntime,reduceBackground,trackCompaction,compactionText,trackTool,collectInspector,updateThinking} from './chat-runtime.mjs';
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let lastDeltaAt=0, config, current, projectId=null, ws, files=[], messages=[], streaming=null, running=false, started=0, chars=0, usage={}, stats={}, approval, generation=0, finalSeconds=0,followChat=true;
 const toolNodes=new Map();
 const chatStates=new Map();
-let promptTotal=0,workerProgress={};
+let promptTotal=0,workerProgress={},compaction=null;
 let changesPanel=null,gitPanel=null,instructionsPanel=null,terminalPanel=null,skillsPanel=null,mcpPanel=null;
-function saveCurrentState(){if(!current)return;const s=chatStates.get(current.id);if(!s)return;Object.assign(s,{chat:current,messages,streaming,running,started,chars,usage,stats,finalSeconds,ws,files,workerProgress,draft:$('#prompt').value,followChat,stage:$('#activity-text').textContent,approval});}
+function saveCurrentState(){if(!current)return;const s=chatStates.get(current.id);if(!s)return;Object.assign(s,{chat:current,messages,streaming,running,started,chars,usage,stats,finalSeconds,ws,files,workerProgress,compaction,draft:$('#prompt').value,followChat,stage:$('#activity-text').textContent,approval});}
 function parkActivity(){const activity=$('#activity');if(activity)$('#activity-parking').append(activity);}
 function mountActivity(message){
   const activity=$('#activity');
@@ -52,7 +52,7 @@ function renderSidebar(){
     return `<section class="project-tree" data-project-id="${p.id}"><div class="project-heading ${projectId===p.id?'selected':''}"><button class="project-toggle" data-id="${p.id}" aria-label="${expanded?'Collapse':'Expand'} ${esc(p.name)}" aria-expanded="${expanded}" aria-controls="project-chats-${p.id}">${expanded?'⌄':'›'}</button><button class="open-project" data-id="${p.id}" title="${esc(p.path)}">▱ <span>${esc(p.name)}</span></button><button class="project-new-chat" data-id="${p.id}" aria-label="New chat in ${esc(p.name)}" title="New chat in this project">＋</button><button class="project-actions" data-id="${p.id}" aria-label="Project options: ${esc(p.name)}" aria-haspopup="menu" aria-controls="project-menu" aria-expanded="false" title="Project options">⋯</button></div><div id="project-chats-${p.id}" class="project-chats" role="group" aria-label="Chats in ${esc(p.name)}" ${expanded?'':'hidden'}>${chats.map(chatRow).join('')||'<div class="empty-project">No chats yet</div>'}</div></section>`;
   }).join('')||(!config.projects.length?'<div class="empty-side">Add a project to group chats.</div>':'');
   $('#projects').querySelectorAll('.project-toggle').forEach(b=>b.onclick=()=>{projectExpansion[b.dataset.id]=b.getAttribute('aria-expanded')!=='true';saveProjectExpansion();renderSidebar();});
-  $('#projects').querySelectorAll('.open-project').forEach(b=>b.onclick=()=>{saveCurrentState();generation++;projectId=b.dataset.id;projectExpansion[projectId]=true;saveProjectExpansion();current=null;messages=[];streaming=null;stats={};workerProgress={};ws=null;running=false;approval=null;$('#approval-dialog').close();renderSidebar();renderChat();setRunning(false);});
+  $('#projects').querySelectorAll('.open-project').forEach(b=>b.onclick=()=>{saveCurrentState();generation++;projectId=b.dataset.id;projectExpansion[projectId]=true;saveProjectExpansion();current=null;messages=[];streaming=null;stats={};workerProgress={};compaction=null;ws=null;running=false;approval=null;$('#approval-dialog').close();renderSidebar();renderChat();setRunning(false);});
   $('#projects').querySelectorAll('.project-new-chat').forEach(b=>b.onclick=()=>newChat(b.dataset.id));
   $('#projects').querySelectorAll('.project-actions').forEach(b=>b.onclick=()=>{
     const menu=$('#project-menu');if(menu.matches(':popover-open')&&editingProjectId===b.dataset.id){menu.hidePopover();return;}
@@ -384,12 +384,34 @@ function renderWorkerProgress(){
     panel.append(row);
   }
 }
+// Shown in the conversation while the context is compacted, then left there as a result line.
+function renderCompaction(){
+  let panel=$('#compaction');
+  if(!compaction){panel?.remove();return;}
+  if(!panel){
+    panel=document.createElement('section');panel.id='compaction';panel.className='compaction';panel.setAttribute('role','status');
+    panel.innerHTML='<div class="compaction-title"><span class="spinner"></span><strong></strong><span class="compaction-time"></span><button type="button" class="compaction-stop">Stop</button></div><div class="compaction-bar"><div></div></div><div class="compaction-text"></div>';
+    panel.querySelector('.compaction-stop').onclick=e=>{e.target.disabled=true;ws?.send(JSON.stringify({type:'abort'}));};
+    const next=messages.slice(compaction.at).find(m=>m.el?.isConnected)?.el;
+    if(next)next.before(panel);else $('#messages').append(panel);
+  }
+  const {active,state,total,processed}=compaction,failed=!active&&(compaction.aborted||compaction.error||compaction.before===undefined);
+  panel.classList.toggle('active',!!active);panel.classList.toggle('failed',!!failed);
+  panel.querySelector('strong').textContent=active?'Compacting context':failed?'Context not compacted':'Context compacted';
+  // During a reply, the Stop button in the message box stops both.
+  panel.querySelector('.compaction-stop').classList.toggle('hidden',!active||running);
+  const known=state==='processing'&&total>0,bar=panel.querySelector('.compaction-bar');
+  bar.classList.toggle('unknown',!known);bar.firstChild.style.width=known?100*Math.min(1,(processed||0)/total)+'%':'';
+  panel.querySelector('.compaction-text').textContent=compactionText(compaction);
+  panel.querySelector('.compaction-time').textContent=elapsedText(active?performance.now()-compaction.startedAt:compaction.durationMs||0);
+}
+setInterval(()=>{if(compaction?.active)renderCompaction();},500);
 function renderChat(){
   parkActivity();$('#welcome').classList.toggle('hidden',messages.length>0);$('#messages').replaceChildren();toolNodes.clear();
   for(const m of messages){if(['user','assistant'].includes(m.role)){m.el=messageNode(m);$('#messages').append(m.el);}else if(m.role==='toolResult'){
     const d=document.createElement('details');d.className='tool';d.innerHTML=`<summary>↳ ${esc(m.toolName||'Tool result')}</summary><pre>${esc((m.content||[]).map(c=>c.text||'').join('\n'))}</pre>`;showToolImages(d,m.content);$('#messages').append(d);
   }}
-  renderWorkerProgress();
+  renderWorkerProgress();renderCompaction();
   $('#chat-title').textContent=current?.title||'New conversation';$('#permission').value=current?.mode||'chat';$('#permission').classList.toggle('bypass',current?.mode==='bypass');
   $('#web-tools').checked=!!current?.webEnabled;mcpPanel?.renderButton();
   $('#file-menu').hidePopover();
@@ -416,11 +438,11 @@ function updateMetrics(){
   // Each agent step starts a new reply with empty usage. Prefer the exact prompt size the
   // server reports, then live usage, then the previous step's total,
   // so the meter never drops to zero mid-run.
-  const lastUsage=messages.findLast(m=>m.role==='assistant'&&!m.live&&m.usage)?.usage;
+  const lastUsage=messages.findLast(m=>m.role==='assistant'&&!m.live&&m.usage&&!m.beforeCompaction)?.usage;
   const lastContext=lastUsage?Number(lastUsage.input||0)+Number(lastUsage.cacheRead||0)+Number(lastUsage.cacheWrite||0)+Number(lastUsage.output||0):null;
-  const contextTokens=running?(promptTotal?promptTotal+output:liveInput?liveInput+output:(lastContext||c?.tokens||0)+output):(c?.tokens||lastContext)??(!current?0:null);
+  const contextTokens=running?(promptTotal?promptTotal+output:liveInput?liveInput+output:(lastContext||c?.tokens||c?.estimatedTokens||0)+output):(c?.tokens||lastContext||c?.estimatedTokens)??(!current?0:null);
   const percent=windowSize?100*(contextTokens||0)/windowSize:0;
-  $('#context').textContent=windowSize&&contextTokens!=null?`Context ${running&&!liveInput?'~':''}${Number(contextTokens).toLocaleString()} / ${Number(windowSize).toLocaleString()} · ${percent.toFixed(1)}%`:windowSize?`Context — / ${Number(windowSize).toLocaleString()}`:contextTokens?`Context ${Number(contextTokens).toLocaleString()}`:'Context —';
+  $('#context').textContent=windowSize&&contextTokens!=null?`Context ${(running?!liveInput:!c?.tokens&&!lastContext&&c?.estimatedTokens)?'~':''}${Number(contextTokens).toLocaleString()} / ${Number(windowSize).toLocaleString()} · ${percent.toFixed(1)}%`:windowSize?`Context — / ${Number(windowSize).toLocaleString()}`:contextTokens?`Context ${Number(contextTokens).toLocaleString()}`:'Context —';
   $('#context').title=windowSize?'':'The server has not reported this model’s context limit yet.';
   $('#context-fill').style.width=percent+'%';
 }
@@ -429,7 +451,7 @@ setInterval(()=>{if(!running||!streaming||!lastDeltaAt)return;const quiet=(perfo
 setInterval(()=>{if(running)updateMetrics();},200);
 async function newChat(targetProjectId=projectId){try{saveCurrentState();const chat=await api('/chats',{projectId:targetProjectId,model:$('#model').value,webEnabled:!current&&$('#web-tools').checked});config.chats.unshift(chat);await openChat(chat);}catch(e){toast(e.message);}}
 async function openChat(chat){
-  saveCurrentState();const seq=++generation;current=chat;projectId=chat.projectId||null;if(projectId){projectExpansion[projectId]=true;saveProjectExpansion();}messages=[];streaming=null;stats={};workerProgress={};running=false;ws=null;approval=null;$('#approval-dialog').close();$('#prompt').value='';files=[];renderFiles();renderSidebar();renderChat();setRunning(false,false);
+  saveCurrentState();const seq=++generation;current=chat;projectId=chat.projectId||null;if(projectId){projectExpansion[projectId]=true;saveProjectExpansion();}messages=[];streaming=null;stats={};workerProgress={};compaction=null;running=false;ws=null;approval=null;$('#approval-dialog').close();$('#prompt').value='';files=[];renderFiles();renderSidebar();renderChat();setRunning(false,false);
   try{
     // A chat still opens when its API is offline, so it can be read or moved to a working API.
     let offline=null;
@@ -441,7 +463,7 @@ async function openChat(chat){
     socket.onopen=()=>{socket.send(JSON.stringify({type:'levels'}));if(current?.id===chat.id&&!s.loading)$('#status').textContent='Pi-Bolt connected';};
     socket.onclose=()=>{s.running=false;if(current?.id===chat.id){setRunning(false);$('#status').textContent='Connection closed · reopen chat to reconnect';}renderSidebar();};
     await new Promise((resolve,reject)=>{if(socket.readyState===1)resolve();else{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',()=>reject(new Error('Could not connect to this chat.')),{once:true});}});
-    const history=await api(`/chats/${chat.id}/history`);s.messages=history.messages.map(m=>({...m,replyMetrics:history.replyMetrics?.[m.timestamp]}));s.stats=history.stats;s.workerProgress=history.workerProgress||{};s.running=!!(history.busy||history.state?.isStreaming);s.approval=history.approval;
+    const history=await api(`/chats/${chat.id}/history`);s.messages=history.messages.map(m=>({...m,replyMetrics:history.replyMetrics?.[m.timestamp]}));s.stats=history.stats;s.workerProgress=history.workerProgress||{};if(history.stats?.contextUsage?.tokens===null)for(const m of s.messages)m.beforeCompaction=true;s.compaction=history.compaction?{...history.compaction,at:s.messages.length,startedAt:performance.now()-history.compaction.elapsedMs}:null;s.running=!!(history.busy||history.state?.isStreaming);s.approval=history.approval;
     if(history.live){s.streaming={...history.live,startedAt:performance.now()-history.live.elapsedMs,turnStartedAt:performance.now()-(history.live.turnElapsedMs??history.live.elapsedMs),thinkingTickAt:performance.now()};if(history.live.firstDeltaMs!=null)s.streaming.generationStartedAt=s.streaming.startedAt+history.live.firstDeltaMs;const i=s.messages.findIndex(m=>m.role==='assistant'&&m.timestamp===s.streaming.timestamp);if(i>=0)s.messages[i]=s.streaming;else s.messages.push(s.streaming);s.stage=s.streaming.isThinking?'Thinking…':'Writing a response…';}
     s.offline=offline||history.offline||null;
     s.started=s.streaming?.turnStartedAt??performance.now();s.loaded=true;s.loading=false;for(const e of s.queue)if(e.seq==null||e.seq>history.sequence)reduceBackground(s,e);s.queue=[];s.resolveReady();
@@ -453,7 +475,7 @@ function showOffline(info){
   else if(info.kind==='removed'){toast('This chat’s API was removed. You can read this chat. Pick a model to continue.');$('#status').textContent='API removed';}
   else{toast(`This chat could not start: ${info.message} Showing the saved conversation. Pick a model to continue.`);$('#status').textContent='Read-only';}
 }
-function restoreChatState(s){promptTotal=0;workerProgress=s.workerProgress||{};current=s.chat;renderWorkerButton();messages=s.messages;streaming=s.streaming;running=s.running;started=s.started;chars=s.chars;usage=s.usage;stats=s.stats;finalSeconds=s.finalSeconds;ws=s.ws;files=s.files;followChat=s.followChat;approval=s.approval;$('#prompt').value=s.draft||'';$('#activity-text').textContent=s.stage;renderFiles();renderSidebar();renderChat();setRunning(s.running);$('#activity-text').textContent=s.stage;$('#status').textContent=s.running?(s.stage?.startsWith('Thinking')?'Generating':s.stage):'Pi-Bolt connected';if(approval)showApproval(approval);scrollBottom();document.body.classList.remove('sidebar-open');}
+function restoreChatState(s){promptTotal=0;compaction=s.compaction||null;workerProgress=s.workerProgress||{};current=s.chat;renderWorkerButton();messages=s.messages;streaming=s.streaming;running=s.running;started=s.started;chars=s.chars;usage=s.usage;stats=s.stats;finalSeconds=s.finalSeconds;ws=s.ws;files=s.files;followChat=s.followChat;approval=s.approval;$('#prompt').value=s.draft||'';$('#activity-text').textContent=s.stage;renderFiles();renderSidebar();renderChat();setRunning(s.running);$('#activity-text').textContent=s.stage;$('#status').textContent=s.running?(s.stage?.startsWith('Thinking')?'Generating':s.stage):'Pi-Bolt connected';if(approval)showApproval(approval);scrollBottom();document.body.classList.remove('sidebar-open');}
 function deliverChatEvent(s,e){
   if(e.type==='config_changed'){api('/config').then(next=>{config=next;renderModels();updateMetrics();}).catch(()=>{});return;}
   if(e.type==='chat_updated'){const c=config.chats.find(c=>c.id===s.chat.id);if(c)Object.assign(c,e.chat);}
@@ -477,6 +499,11 @@ let promptEstimate=0;
 // Servers without prompt_progress (for example ik_llama.cpp) report no token counts until the reply ends, so show the size of the request instead.
 function waitingText(){return promptEstimate>0?`Processing request · ~${promptEstimate.toLocaleString()} tokens · awaiting streamed tokens…`:'Processing request · awaiting streamed tokens…';}
 function onEvent(e){
+  if(e.type.startsWith('compaction_')||compaction?.active){
+    if(e.type==='compaction_start')$('#compaction')?.remove();
+    const view={messages,stats,compaction};trackCompaction(view,e);({stats,compaction}=view);renderCompaction();
+    if(e.type.startsWith('compaction_')){$('#welcome').classList.add('hidden');scrollBottom();updateMetrics();}
+  }
   if(e.type==='worker_batch'){workerProgress={};renderWorkerProgress();}
   if(e.type==='worker_status'){workerProgress[e.index]={...(workerProgress[e.index]||{}),...e};renderWorkerProgress();scrollBottom();}
   if(e.type==='generation_timing'&&streaming){streaming.serverTimings=e.timings;paintReplyMetrics(streaming,streaming.el);}
@@ -535,7 +562,8 @@ function onEvent(e){
   if(e.type==='permission_changed'){if(current)current.mode=e.mode;$('#permission').value=e.mode;$('#permission').classList.toggle('bypass',e.mode==='bypass');$('#permission').title='Active tools: '+(e.tools.join(', ')||'none');}
   if(e.type==='approval_resolved'){$('#approval-dialog').close();approval=null;}
   if(e.type==='compaction_start'){$('#status').textContent='Compacting context…';$('#activity-text').textContent='Compacting context…';}
-  if(e.type==='compaction_end'){$('#status').textContent=e.errorMessage||'Context compacted';}
+  if(e.type==='compaction_progress')$('#status').textContent=e.state==='processing'&&e.total>0?`Compacting ${Math.floor(100*Math.min(1,(e.processed||0)/e.total))}%`:'Compacting context…';
+  if(e.type==='compaction_end'){$('#status').textContent=e.result?'Context compacted':e.errorMessage||'Compaction stopped';}
   if(e.type==='auto_retry_start')$('#activity-text').textContent=`Retry ${e.attempt}/${e.maxAttempts} · ${e.errorMessage}`;
   if(e.type==='notice')toast(e.message);
   if(e.type==='extension_ui_request')showApproval(e);
@@ -555,6 +583,7 @@ $('#allow').onclick=()=>answerApproval(true);$('#deny').onclick=()=>answerApprov
 async function send(){
   if(apiSwitchPending){try{await apiSwitchPending;}catch(e){toast(e.message);return;}}
   if(running){ws?.send(JSON.stringify({type:'abort'}));$('#activity-text').textContent='Stopping…';return;}
+  if(compaction?.active){toast('Wait for the context to finish compacting. Your message is still in the box.');return;}
   if(!config.connected){$('#settings-dialog').showModal();return;}
   const text=$('#prompt').value.trim();if(!text&&!files.length)return;
   if(!current){await newChat();if(ws?.readyState===0)await new Promise(resolve=>{const timer=setTimeout(resolve,10000);ws.addEventListener('open',()=>{clearTimeout(timer);resolve();},{once:true});});}
@@ -634,7 +663,7 @@ $('#confirm-remove-project').onclick=async()=>{
     for(const chatId of result.chats){chatStates.get(chatId)?.ws?.close();chatStates.delete(chatId);}
     delete projectExpansion[id];saveProjectExpansion();
     if(projectId===id)projectId=null;
-    if(current&&result.chats.includes(current.id)){generation++;ws=null;current=null;messages=[];streaming=null;stats={};workerProgress={};setRunning(false);renderChat();updateMetrics();}
+    if(current&&result.chats.includes(current.id)){generation++;ws=null;current=null;messages=[];streaming=null;stats={};workerProgress={};compaction=null;setRunning(false);renderChat();updateMetrics();}
     renderSidebar();$('#remove-project-dialog').close();toast('Project removed. Its folder was not changed.');
   }catch(e){$('#remove-project-feedback').textContent=e.message;}
   finally{button.disabled=false;}
@@ -647,7 +676,7 @@ $('#rename-chat').onclick=()=>{closeChatMenu();const chat=config.chats.find(c=>c
 $('#rename-chat-form').onsubmit=async e=>{e.preventDefault();try{const chat=await api(`/chats/${editingChatId}`,{title:$('#rename-chat-title').value},'PATCH');Object.assign(config.chats.find(c=>c.id===chat.id),chat);if(current?.id===chat.id){Object.assign(current,chat);$('#chat-title').textContent=chat.title;}renderSidebar();$('#chat-actions-dialog').close();}catch(e){$('#chat-actions-feedback').textContent=e.message;}};
 $('#delete-chat').onclick=()=>{closeChatMenu();const chat=config.chats.find(c=>c.id===editingChatId);if(!chat)return;$('#delete-chat-name').textContent=chat.title;$('#delete-chat-feedback').textContent='';$('#delete-chat-dialog').showModal();$('#cancel-delete-chat').focus();};
 $('#cancel-delete-chat').onclick=()=>$('#delete-chat-dialog').close();
-$('#confirm-delete-chat').onclick=async()=>{const id=editingChatId;$('#confirm-delete-chat').disabled=true;try{await api(`/chats/${id}`,{},'DELETE');config.chats=config.chats.filter(c=>c.id!==id);chatStates.get(id)?.ws?.close();chatStates.delete(id);if(current?.id===id){generation++;ws=null;current=null;messages=[];streaming=null;stats={};workerProgress={};setRunning(false);renderChat();updateMetrics();}renderSidebar();$('#delete-chat-dialog').close();toast('Chat deleted.');}catch(e){$('#delete-chat-feedback').textContent=e.message;}finally{$('#confirm-delete-chat').disabled=false;}};
+$('#confirm-delete-chat').onclick=async()=>{const id=editingChatId;$('#confirm-delete-chat').disabled=true;try{await api(`/chats/${id}`,{},'DELETE');config.chats=config.chats.filter(c=>c.id!==id);chatStates.get(id)?.ws?.close();chatStates.delete(id);if(current?.id===id){generation++;ws=null;current=null;messages=[];streaming=null;stats={};workerProgress={};compaction=null;setRunning(false);renderChat();updateMetrics();}renderSidebar();$('#delete-chat-dialog').close();toast('Chat deleted.');}catch(e){$('#delete-chat-feedback').textContent=e.message;}finally{$('#confirm-delete-chat').disabled=false;}};
 $('#connect-form').onsubmit=async e=>{e.preventDefault();const form=readConnectionForm(),saving=e.submitter?.id==='save-connection';$('#connect-button').disabled=true;$('#save-connection').disabled=true;$('#settings-feedback').textContent=saving?'Saving API settings…':'Connecting to your API and discovering models…';try{
   if(saving){if(!form.id)throw new Error('Connect and save this new API first.');config=await api(`/connections/${form.id}/settings`,form);connectionDrafts.delete(form.id);editingConnectionId=form.id;renderModels();$('#settings-feedback').textContent=`Saved changes. Max output: ${form.maxTokens==='auto'?'Auto':Number(form.maxTokens).toLocaleString()+' tokens'}.`;toast('API changes saved.');return;}
   if(running)await newChat(null);
@@ -751,7 +780,7 @@ $('#attach').onclick=()=>$('#file-input').click();$('#file-input').onchange=asyn
 $('#prompt').onpaste=async e=>{const f=[...e.clipboardData.items].filter(i=>i.kind==='file').map(i=>i.getAsFile());if(f.length){e.preventDefault();await addFiles(f);}};
 document.body.ondragover=e=>e.preventDefault();document.body.ondrop=async e=>{e.preventDefault();await addFiles(e.dataTransfer.files);};
 document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>{$('#prompt').value=b.dataset.prompt;$('#prompt').focus();});
-$('#compact').onclick=()=>{if(ws?.readyState===1)ws.send(JSON.stringify({type:'compact'}));else toast('Open a conversation first.');};
+$('#compact').onclick=()=>{if(compaction?.active)toast('The context is already being compacted.');else if(running)toast('Wait for the response to finish.');else if(ws?.readyState===1)ws.send(JSON.stringify({type:'compact'}));else toast('Open a conversation first.');};
 $('#collapse').onclick=()=>document.body.classList.toggle('sidebar-hidden');$('#mobile-sidebar').onclick=()=>{document.body.classList.remove('sidebar-hidden');document.body.classList.toggle('sidebar-open');};
 const LIGHT_THEMES=['light','codex-light','solarized-light','paper'];
 function applyTheme(name){const known=[...$('#theme').options].some(o=>o.value===name);if(!known)name='dark';document.body.classList.toggle('light',LIGHT_THEMES.includes(name));if(name==='dark'||name==='light')delete document.body.dataset.theme;else document.body.dataset.theme=name;$('#theme').value=name;}

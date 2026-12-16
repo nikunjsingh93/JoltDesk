@@ -1,6 +1,12 @@
 # JoltDesk development handoff
 
-Updated December 14, 2026.
+Updated December 16, 2026.
+
+## Compaction progress in the chat (December 16, 2026)
+
+Unreleased and uncommitted. The compact button only changed the small status text, and the context meter kept the old count afterwards. Now a panel in the conversation shows the percent of the conversation read, cached tokens, summary length, elapsed time and a Stop button, then the before and after sizes or the error. The meter uses the engine's estimate until the next reply. The app's 2-minute limit on compaction is now 2 hours, and sending is blocked while it runs (the draft is kept). Files: `approval.ts`, `server.mjs`, `public/chat-runtime.mjs`, `public/app.js`, `public/chat-refinements.css`, `test/compaction-ui-check.mjs`. See the PROJECT note.
+
+Verification: the new check passed with the real engine and a fixture server; `npm test` passed 74 with one existing skip; 11 related UI checks passed. Not tested: a live model server, the OpenAI Responses path, automatic compaction during a reply, and a packaged build. Next: try it with a live local model, then release.
 
 ## Electron 45 upgrade (December 14, 2026)
 

@@ -1,4 +1,4 @@
-export function makeRuntime(chat){return {chat,messages:[],streaming:null,running:false,started:0,chars:0,usage:{},stats:{},finalSeconds:0,stage:'Working…',inspector:{files:{},tools:{}},workerProgress:{},approval:null,files:[],draft:'',followChat:true};}
+export function makeRuntime(chat){return {chat,messages:[],streaming:null,running:false,started:0,chars:0,usage:{},stats:{},finalSeconds:0,stage:'Working…',inspector:{files:{},tools:{}},workerProgress:{},compaction:null,approval:null,files:[],draft:'',followChat:true};}
 export function trackTool(state,event){
   const info=state.inspector||(state.inspector={files:{},tools:{}});
   if(event.type==='tool_execution_start'){
@@ -8,8 +8,38 @@ export function trackTool(state,event){
   if(event.type==='tool_execution_end'){const path=info.tools[event.toolCallId];if(path&&info.files[path])info.files[path].status=event.isError?'failed':'done';}
 }
 export function updateThinking(message,timing,now){if(!message||timing?.thinkingMs===undefined)return;message.thinkingDurationMs=timing.thinkingMs;message.thinkingTickAt=now;message.isThinking=!!timing.isThinking;}
+// Compaction has no reply of its own, so its progress is kept next to the messages.
+export function trackCompaction(s,e,now=performance.now()){
+  if(e.type==='compaction_start')s.compaction={active:true,reason:e.reason,startedAt:now,at:s.messages.length,state:'starting'};
+  if(e.type==='compaction_progress'&&s.compaction?.active)s.compaction={...s.compaction,total:e.request===s.compaction.request?s.compaction.total:null,...e};
+  if(e.type==='compaction_end'){
+    const start=s.compaction||{startedAt:now,at:s.messages.length},after=e.result?.estimatedTokensAfter;
+    s.compaction={...start,active:false,durationMs:now-start.startedAt,aborted:!!e.aborted,error:e.result?'':e.errorMessage||'',before:e.result?.tokensBefore,after};
+    if(e.result){
+      // Earlier replies report the size before compaction. They no longer describe the context.
+      for(const m of s.messages)if(m.role==='assistant')m.beforeCompaction=true;
+      s.stats={...s.stats,contextUsage:{...s.stats?.contextUsage,tokens:null,percent:null,estimatedTokens:after}};
+    }
+  }
+  if(['app_error','engine_closed'].includes(e.type)&&s.compaction?.active)s.compaction={...s.compaction,active:false,durationMs:now-s.compaction.startedAt,error:e.message||'Compaction stopped.'};
+}
+export function compactionText(c){
+  const n=value=>Number(value||0).toLocaleString('en-US');
+  if(!c.active){
+    if(c.aborted)return 'Compaction stopped. The conversation is unchanged.';
+    if(c.error||c.before===undefined)return c.error||'Compaction did not finish.';
+    return c.after?`${n(c.before)} → ~${n(c.after)} tokens`:`Was ${n(c.before)} tokens`;
+  }
+  const part=c.request>1?`Part ${c.request} · `:'';
+  if(c.state==='processing'){
+    if(c.total>0){const done=Math.min(c.total,c.processed||0);return `${part}Reading conversation · ${Math.floor(100*done/c.total)}% (${n(done)} / ${n(c.total)} tokens${c.cache?`, ${n(c.cache)} cached`:''})`;}
+    return `${part}Reading conversation · ~${n(c.estimate)} tokens`;
+  }
+  if(c.state==='thinking'||c.state==='writing')return `${part}${c.state==='thinking'?'Thinking about the summary':'Writing summary'} · ~${n(c.output)} tokens`;
+  return 'Preparing…';
+}
 export function reduceBackground(s,e,now=performance.now()){
-  trackTool(s,e);
+  trackTool(s,e);trackCompaction(s,e,now);
   if(e.type==='agent_start'){s.running=true;s.started=now;}
   if(e.type==='worker_batch')s.workerProgress={};
   if(e.type==='worker_status'){s.workerProgress||={};s.workerProgress[e.index]={...(s.workerProgress[e.index]||{}),...e};s.stage='Worker '+(e.index+1)+' · '+e.state;}

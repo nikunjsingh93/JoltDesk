@@ -242,6 +242,47 @@ export default function(pi: any) {
     ctx.ui.notify('BOLT_REQUEST:'+JSON.stringify({mode,tools,promptChars:promptChars(payload),stream:payload.stream,declaredTools:(payload.tools||[]).map((t: any)=>t.function?.name||t.name).filter(Boolean)}),'info');
     return payload;
   });
+  // The engine sends compaction summaries without the provider events above, so there would be
+  // nothing to show. While a compaction runs, watch its model requests directly. The response
+  // reaches the engine unchanged, and only counters leave it, never conversation text.
+  let stopCompactionWatch: (()=>void)|undefined;
+  const watchCompaction=(ctx: any)=>{
+    stopCompactionWatch?.();
+    const original=globalThis.fetch;let requests=0,latest=0;
+    const watched=async(input: any,init: any)=>{
+      let payload: any;try{payload=typeof init?.body==='string'?JSON.parse(init.body):undefined;}catch{}
+      if(!payload||!(Array.isArray(payload.messages)||Array.isArray(payload.input)))return original(input,init);
+      const request=++requests;let sent=0,state='processing',chars=0;latest=request;
+      const report=(extra: Record<string,number>={},force=false)=>{
+        // A split turn can send two requests at once. Follow the newest, so the numbers do not jump.
+        const now=Date.now();if(request!==latest||(!force&&now-sent<250))return;sent=now;
+        ctx.ui.notify('BOLT_COMPACTION:'+JSON.stringify({request,state,estimate:Math.ceil(promptChars(payload)/4),output:Math.ceil(chars/4),...extra}),'info');
+      };
+      report({},true);
+      if(process.env.BOLT_LLAMA_TIMINGS==='1'&&ctx.model?.provider==='bolt-local'&&Array.isArray(payload.messages)&&payload.stream)init={...init,body:JSON.stringify({...payload,return_progress:true})};
+      const response=await original(input,init);
+      if(!response.ok||!response.body)return response;
+      const decoder=new TextDecoder();let buffer='';
+      const read=(line: string)=>{
+        if(!line.startsWith('data:'))return;
+        let data: any;try{data=JSON.parse(line.slice(5));}catch{return;}
+        const p=data?.prompt_progress;
+        if(p&&Number(p.total)>0&&!chars){const counts: Record<string,number>={};for(const k of ['total','cache','processed'])if(Number.isFinite(p[k])&&p[k]>=0)counts[k]=p[k];report(counts,true);}
+        const d=data?.choices?.[0]?.delta,thinking=d?.reasoning_content||d?.reasoning||(/^response\.reasoning\w*\.delta$/.test(data?.type)?data.delta:''),text=d?.content||(data?.type==='response.output_text.delta'?data.delta:'');
+        if(typeof thinking==='string'&&thinking){chars+=thinking.length;const first=state!=='thinking';state='thinking';report({},first);}
+        if(typeof text==='string'&&text){chars+=text.length;const first=state!=='writing';state='writing';report({},first);}
+      };
+      const body=response.body.pipeThrough(new TransformStream({transform(chunk: any,controller: any){
+        controller.enqueue(chunk);
+        try{buffer+=decoder.decode(chunk,{stream:true});const lines=buffer.split(/\r?\n/);buffer=lines.pop()||'';lines.forEach(read);}catch{}
+      }}));
+      return new Response(body,{status:response.status,statusText:response.statusText,headers:response.headers});
+    };
+    globalThis.fetch=Object.assign(watched,original) as any;
+    stopCompactionWatch=()=>{if(globalThis.fetch===watched as any)globalThis.fetch=original;stopCompactionWatch=undefined;};
+  };
+  pi.on('session_before_compact',(_event: any,ctx: any)=>watchCompaction(ctx));
+  for(const name of ['session_compact','session_compact_failed'])pi.on(name,()=>stopCompactionWatch?.());
   pi.on('after_provider_response',(event: any,ctx: any)=>{
     const h=event.headers;const read=(name: string)=>typeof h?.get==='function'?h.get(name):h?.[name];
     ctx.ui.notify('BOLT_RESPONSE:'+JSON.stringify({status:event.status,contentType:read('content-type'),contentEncoding:read('content-encoding')}),'info');
