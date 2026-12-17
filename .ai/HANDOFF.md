@@ -2,6 +2,12 @@
 
 Updated December 16, 2026.
 
+## Notice and Continue when a reply ends without an answer (December 16, 2026)
+
+Unreleased and uncommitted. A Qwen4 35B run ended with `stop` in the middle of its thinking and JoltDesk showed "Response complete". A finished reply with no text and no tool call now shows a notice with a Continue button (latest reply only, keeps the draft), and the status says "Stopped without an answer". Files: `public/app.js`, `public/chat-refinements.css`, `test/no-answer-ui-check.mjs`. See the PROJECT note.
+
+Verification: the new check, `npm test` (74 passed, one existing skip) and 10 related UI checks passed. Not tested: a live model and a packaged build. Next: commit and release.
+
 ## Compaction progress in the chat (December 16, 2026)
 
 Released as 0.15.1 (`release-build/JoltDesk-0.15.1-win-arm64.zip`, SHA-256 `6024c4480fe0ab5ccee86915c6d39172e051ee8b6f4953e6b15c004d90d96c98`). The compact button only changed the small status text, and the context meter kept the old count afterwards. Now a panel in the conversation shows the percent of the conversation read, cached tokens, summary length, elapsed time and a Stop button, then the before and after sizes or the error. The meter uses the engine's estimate until the next reply. The app's 2-minute limit on compaction is now 2 hours, and sending is blocked while it runs (the draft is kept). Files: `approval.ts`, `server.mjs`, `public/chat-runtime.mjs`, `public/app.js`, `public/chat-refinements.css`, `test/compaction-ui-check.mjs`. See the PROJECT note.

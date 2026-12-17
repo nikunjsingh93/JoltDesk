@@ -312,6 +312,10 @@ function originalPrompt(m){
   const marker=raw.search(/\n\n(?:<attached_file\b|This attachment is (?:a saved copy|the user’s file) at )/);
   return {text:(marker<0?raw:raw.slice(0,marker)).trim(),attachments:marker>=0||(m.content||[]).some?.(c=>c.type==='image')};
 }
+// A model can end its turn while still thinking. The server reports that as a normal finish.
+const endedWithoutAnswer=m=>m?.role==='assistant'&&!m.live&&m.stopReason==='stop'&&!m.errorMessage&&!(Array.isArray(m.content)?m.content:[{type:'text',text:m.content}]).some(b=>b?.type==='toolCall'||b?.type==='text'&&b.text?.trim());
+// The engine does not send the unfinished thinking back, so the model cannot pick it up mid-way.
+const CONTINUE_PROMPT='Your last reply ended before you gave an answer, and its unfinished thinking was not kept. Carry on with the task now. Work in small steps and use your tools as you go instead of planning everything first.';
 function messageNode(m,el=document.createElement('article')){
   if(!el.firstElementChild){
     el.className='message '+m.role;
@@ -342,8 +346,17 @@ function messageNode(m,el=document.createElement('article')){
   }
   el.querySelector(':scope > .reply-error')?.remove();
   el.querySelector(':scope > .output-limit-notice')?.remove();
+  el.querySelector(':scope > .no-answer-notice')?.remove();
   if(m.errorMessage&&m.stopReason!=='aborted'){const p=document.createElement('p');p.className='reply-error';p.textContent=m.errorMessage;p.style.color='#e5ab91';el.insertBefore(p,row);}
   if(m.stopReason==='length'){const notice=document.createElement('div');notice.className='output-limit-notice';notice.textContent='Output limit reached'+(content.some(b=>b?.type==='thinking')&&!content.some(b=>b?.type==='text'&&b.text?.trim())?' while thinking. No final answer was produced.':' before the reply was complete.')+(m.replyMetrics?.outputLimit==='auto'?' The server applied its own limit. Set a larger explicit output limit, or send “Continue”.':' Use Auto output or a larger limit, then send “Continue”.');el.insertBefore(notice,row);}
+  if(endedWithoutAnswer(m)){
+    const notice=document.createElement('div');notice.className='no-answer-notice';
+    notice.innerHTML='<span></span><button type="button" class="continue-reply">Continue</button>';
+    notice.firstChild.textContent=content.some(b=>b?.type==='thinking'&&b.thinking?.trim())?'The model stopped while thinking. No answer was produced.':'The model ended its turn without an answer.';
+    notice.lastChild.title='Ask the model to carry on with the task';
+    notice.lastChild.onclick=()=>{if(!running)send(CONTINUE_PROMPT);};
+    el.insertBefore(notice,row);
+  }
   if(row){const copy=row.querySelector('.reply-copy');if(copy&&!copy.onclick)copy.onclick=async()=>{try{await navigator.clipboard.writeText(replyMarkdown(m));flashCopied(copy);toast('Reply copied as Markdown.');}catch{toast('Clipboard is unavailable. Select and copy the reply.');}};paintReplyMetrics(m,el);}
   paintThinking(m,el);return el;
 }
@@ -551,7 +564,7 @@ function onEvent(e){
   if(e.type==='agent_settled'){
     setRunning(false);streaming=null;
     const reply=messages.findLast(m=>m.role==='assistant');
-    $('#status').textContent=reply?.stopReason==='aborted'?'Stopped':reply?.errorMessage||reply?.stopReason==='error'?'Attention needed':'Response complete';
+    $('#status').textContent=reply?.stopReason==='aborted'?'Stopped':reply?.errorMessage||reply?.stopReason==='error'?'Attention needed':endedWithoutAnswer(reply)?'Stopped without an answer':'Response complete';
   }
   if(e.type==='agent_start'&&!running)setRunning(true);
   if(e.type==='stats'){stats=e.data;updateMetrics();}
@@ -580,25 +593,27 @@ function showApproval(e){
 }
 function answerApproval(allow){if(approval&&ws?.readyState===1)ws.send(JSON.stringify({type:'ui_response',id:approval.id,confirmed:allow,cancelled:!allow,value:$('#approval-value')?.value}));approval=null;saveCurrentState();$('#approval-dialog').close();}
 $('#allow').onclick=()=>answerApproval(true);$('#deny').onclick=()=>answerApproval(false);$('#approval-dialog').addEventListener('cancel',e=>{e.preventDefault();answerApproval(false);});
-async function send(){
+// With a text, sends that and leaves the message box and its files alone.
+async function send(direct){
+  const own=typeof direct!=='string';
   if(apiSwitchPending){try{await apiSwitchPending;}catch(e){toast(e.message);return;}}
   if(running){ws?.send(JSON.stringify({type:'abort'}));$('#activity-text').textContent='Stopping…';return;}
   if(compaction?.active){toast('Wait for the context to finish compacting. Your message is still in the box.');return;}
   if(!config.connected){$('#settings-dialog').showModal();return;}
-  const text=$('#prompt').value.trim();if(!text&&!files.length)return;
+  const text=own?$('#prompt').value.trim():direct;if(!text&&!files.length)return;
   if(!current){await newChat();if(ws?.readyState===0)await new Promise(resolve=>{const timer=setTimeout(resolve,10000);ws.addEventListener('open',()=>{clearTimeout(timer);resolve();},{once:true});});}
   if(!ws||ws.readyState!==1){toast('Connecting to Pi-Bolt. Try sending again in a moment.');return;}
   try{
     // Refuse images for a text-only model before sending, and keep the message and files.
-    const images=files.filter(f=>/^image\//.test(f.type));
+    const images=own?files.filter(f=>/^image\//.test(f.type)):[];
     const chosen=$('#model').selectedOptions[0],connectionId=chosen?.dataset.connectionId||current?.connectionId||config.connection?.id;
     const modelId=chosen?.dataset.modelId||$('#model').value;
     const modelInfo=(config.connections||[]).find(c=>c.id===connectionId)?.models?.find(m=>m.id===modelId)||config.models.find(m=>m.id===modelId);
     if(images.length&&modelInfo&&!modelInfo.input?.includes('image')){toast(`${modelInfo.name||modelInfo.id} does not accept images. Choose a vision model, or remove the image to send text only. Your message is still in the box.`);return;}
     await patchChat({model:$('#model').value,thinking:$('#thinking').value,webEnabled:$('#web-tools').checked});
-    const attached=[...files];const display=text+(attached.length?'\n\n'+attached.map(f=>'📎 '+f.name).join('\n'):'');
+    const attached=own?[...files]:[];const display=text+(attached.length?'\n\n'+attached.map(f=>'📎 '+f.name).join('\n'):'');
     const m={role:'user',promptText:text,hasAttachments:!!attached.length,content:[{type:'text',text:display}]};messages.push(m);$('#welcome').classList.add('hidden');$('#messages').append(messageNode(m));
-    $('#prompt').value='';files=[];renderFiles();followChat=true;setRunning(true);ws.send(JSON.stringify({type:'prompt',message:text,files:attached}));scrollBottom();
+    if(own){$('#prompt').value='';files=[];renderFiles();}followChat=true;setRunning(true);ws.send(JSON.stringify({type:'prompt',message:text,files:attached}));scrollBottom();
   }catch(e){toast(e.message);}
 }
 async function patchChat(data){if(!current)return;const chat=current,updated=await api(`/chats/${chat.id}`,data,'PATCH');Object.assign(chat,updated);const listed=config.chats.find(c=>c.id===chat.id);if(listed)Object.assign(listed,updated);}

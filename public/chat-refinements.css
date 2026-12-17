@@ -43,3 +43,7 @@
 .compaction-bar{height:4px;margin-top:10px;border-radius:2px;background:var(--line);overflow:hidden}.compaction-bar>div{height:100%;background:var(--accent);border-radius:2px;transition:width .3s}.compaction-bar.unknown>div{width:30%;animation:compaction-slide 1.4s ease-in-out infinite alternate}.compaction:not(.active) .spinner,.compaction:not(.active) .compaction-bar{display:none}.compaction.failed .compaction-text{color:#e5ab91}
 @keyframes compaction-slide{from{transform:translateX(0)}to{transform:translateX(233%)}}
 @media(prefers-reduced-motion:reduce){.compaction-bar.unknown>div{animation:none}}
+
+.no-answer-notice{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:10px 0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:12px}.continue-reply{padding:4px 12px;font-size:12px}
+/* Only the latest reply can be continued. */
+.message:has(~ .message) .continue-reply{display:none}
