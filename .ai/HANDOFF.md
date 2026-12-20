@@ -2,11 +2,11 @@
 
 Updated December 20, 2026.
 
-## Messages while the agent works (December 20, 2026)
+## Messages while the agent works and 0.17.0 (December 20, 2026)
 
-On `main`, not in a release. While a reply runs, Enter or the arrow steers the agent and **When done** (Alt+Enter) sends the message as a new turn afterwards. `message-queue.mjs` holds the waiting list, one change at a time per chat. Steers also wait in the engine's queue. A steer that arrives as the agent settles would stay stuck in the engine, so `settled` takes it back and starts a turn. Stop and errors mark waiting messages **Not sent**. The server tags user messages that had to wait with `fromQueue`; windows draw those when they arrive. Enter in an empty box no longer stops a reply.
+Released as 0.17.0 (`release-build/JoltDesk-0.17.0-win-arm64.zip`, SHA-256 `3696389f72ab3416f9b10659b8c4ae63786d19f430c0e1dff3f7e28419058329`), from commit `c2f13bb`. While a reply runs, Enter or the arrow steers the agent and **When done** (Alt+Enter) sends the message as a new turn afterwards. `message-queue.mjs` holds the waiting list, one change at a time per chat. Steers also wait in the engine's queue. A steer that arrives as the agent settles would stay stuck in the engine, so `settled` takes it back and starts a turn. Stop and errors mark waiting messages **Not sent**. The server tags user messages that had to wait with `fromQueue`; windows draw those when they arrive. Enter in an empty box no longer stops a reply.
 
-Verification: `npm test` passed 86 with one existing skip, including the new `steering.test.mjs` against the real engine. `steering-ui-check`, `hosted-ui-check` (phone and laptop on one chat) and the live-stream, ui, changes, compaction, no-answer, cache-stability, skills, offline-api, project-remove, files-web, mcp and parallel checks passed. `chat-refinements-check` fails with and without this change: it looks for `.send-hint`, which `look.css` hides. Not tested: a live model, and a packaged build. Waiting messages are lost if the app or server restarts.
+Verification: `npm test` passed 86 with one existing skip, including the new `steering.test.mjs` against the real engine. `steering-ui-check`, `hosted-ui-check` (phone and laptop on one chat) and the live-stream, ui, changes, compaction, no-answer, cache-stability, skills, offline-api, project-remove, files-web, mcp and parallel checks passed. `chat-refinements-check` fails with and without this change: it looks for `.send-hint`, which `look.css` hides. On the extracted zip, `packaged-check`, `window-state-check`, a packaged browser check, `steering`, `no-answer`, `compaction` and `live-stream` passed. The steering and server browser tests also passed in the Linux container. Not tested: a live model. Waiting messages are lost if the app or server restarts.
 
 ## Held keys for the agent and 0.16.0 (December 20, 2026)
 
@@ -214,7 +214,7 @@ Verification: `npm test` passed 46 tests with one existing skip. `files-web-ui-c
 
 ## Current state
 
-The latest desktop release is 0.16.0 (Windows ARM64, zip only). Steering is on `main` but not in it. `main` also has JoltDesk Web (hosted mode, live server browser, installable app). The desktop app does not load the hosted files. JoltDesk Web is deployed from source with Docker; see `docs/WEB.md`.
+The latest desktop release is 0.17.0 (Windows ARM64, zip only). `main` also has JoltDesk Web (hosted mode, live server browser, installable app). The desktop app does not load the hosted files. JoltDesk Web is deployed from source with Docker; see `docs/WEB.md`.
 
 ## Recently completed
 
