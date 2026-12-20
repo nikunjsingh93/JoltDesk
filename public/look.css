@@ -58,3 +58,6 @@ aside,header,.work-panel,.engine,.divider,.footnote,.project-chats,.saved-api-ca
 .waiting-message{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:5px 8px 5px 12px;font-size:13px}
 .waiting-message small{color:var(--muted);white-space:nowrap}.waiting-message span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .waiting-message button{background:transparent;border:0;color:var(--muted);padding:4px 5px;font-size:12px;white-space:nowrap}.waiting-message button:hover{color:var(--text)}
+/* A narrow box has no room for the model menus, which are locked while the agent works. */
+.composer{container-type:inline-size}
+@container (max-width:560px){.composer-controls:has(#steer:not([hidden])) .controls-left :is(select,.divider){display:none}}

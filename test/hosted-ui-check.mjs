@@ -93,7 +93,7 @@ try{
   // A message sent while the agent works shows once on both devices, and the phone has room for its buttons.
   provider.setDelay(90);await page.fill('#prompt','Work on this');await page.click('#send');await expect(mobile.locator('#send')).toHaveClass(/running/,{timeout:15000});
   await mobile.fill('#prompt','Steered from the phone');await expect(mobile.locator('#steer')).toBeVisible();
-  assert.ok(await mobile.evaluate(()=>{const r=document.querySelector('#steer').getBoundingClientRect();return r.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth;}),'The send buttons fit on a phone');
+  assert.ok(await mobile.evaluate(()=>{const r=document.querySelector('#steer').getBoundingClientRect();const left=[...document.querySelectorAll('.controls-left>*')].map(el=>el.getBoundingClientRect().right);return Math.max(...left)<=document.querySelector('#send-next').getBoundingClientRect().left&&r.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth;}),'The send buttons fit on a phone');
   await mobile.screenshot({path:path.resolve('work/screenshots/steering-phone.png')});await mobile.click('#steer');
   await expect(page.locator('.waiting-message')).toHaveCount(1);await expect(page.locator('#send')).not.toHaveClass(/running/,{timeout:40000});
   for(const view of [page,mobile]){await expect(view.locator('.message.user',{hasText:'Steered from the phone'})).toHaveCount(1);await expect(view.locator('.message.user',{hasText:'Work on this'})).toHaveCount(1);await expect(view.locator('.waiting-message')).toHaveCount(0);}
