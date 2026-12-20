@@ -1,6 +1,12 @@
 # JoltDesk development handoff
 
-Updated December 19, 2026.
+Updated December 20, 2026.
+
+## Held keys for the agent and 0.16.0 (December 20, 2026)
+
+Released as 0.16.0 (`release-build/JoltDesk-0.16.0-win-arm64.zip`, SHA-256 `3e49d50901250eb6afbb2d28a4cac7fd065fce768ee95b3410edc4c67d3ba807`), from commit `3f4bd12`. A model could not test a driving game because `browser_press` only tapped. It now takes `seconds`, keys joined with `+`, and `steps` for several holds in a row (30 seconds in all, 20 steps). Letters and digits are allowed as key events only, so they cannot type into a field. The page is read before the last keys are released, and all keys are released after an error or Stop. The code is in `browser-agent.cjs`, so desktop and hosted mode share it.
+
+Verification: `npm test` passed 85 with one existing skip; `hosted-ui-check` and the `browser-actions`, `browser`, `files-web` and `cache-stability` checks passed. In the desktop shell, held keys drove a three.js driving game and reproduced a physics bug that a tap never reached. On the extracted zip, `packaged-check`, `window-state-check`, a packaged browser check, `no-answer`, `compaction` and `live-stream` passed. Not tested: a live model using held keys. Known gap: the agent can only click numbered elements, not a point on a canvas.
 
 ## JoltDesk Web, installable app (December 19, 2026)
 
@@ -8,7 +14,7 @@ Added `public/pwa.js`, `public/sw.js`, `public/offline.html`, PNG and maskable i
 
 ## JoltDesk Web, step 2: server browser and web search (December 19, 2026)
 
-Merged to `main`, not in a desktop release. `hosted-browser.mjs` runs Chromium over a private DevTools pipe and streams the active tab over the `/browser` WebSocket. It wraps each tab as a small stand-in for Electron's `webContents`, so `browser-agent.cjs` is unchanged. `public/hosted-browser.mjs` supplies the `window.joltBrowser` bridge. `browser-common.cjs` holds code moved out of `browser-pane.cjs`; `web-tools.cjs` exports `webToolsWith` and `parsePage`. `BOLT_CHECK_PAGES` adds the "test what you build" instruction in hosted mode only. `seccomp.json` keeps Chromium's sandbox on.
+Merged to `main`. `hosted-browser.mjs` runs Chromium over a private DevTools pipe and streams the active tab over the `/browser` WebSocket. It wraps each tab as a small stand-in for Electron's `webContents`, so `browser-agent.cjs` is unchanged. `public/hosted-browser.mjs` supplies the `window.joltBrowser` bridge. `browser-common.cjs` holds code moved out of `browser-pane.cjs`; `web-tools.cjs` exports `webToolsWith` and `parsePage`. `BOLT_CHECK_PAGES` adds the "test what you build" instruction in hosted mode only. `seccomp.json` keeps Chromium's sandbox on.
 
 Verification: `npm test` passed, including the new `hosted-browser.test.mjs`. `hosted-ui-check` passed three times in a row with the real engine. The `browser`, `browser-actions`, `browser-minimized-first`, `files-web`, `ui` and `cache-stability` desktop checks passed. In a container with the compose limits, the same browser tests passed, renderers ran in their own user namespace without `--no-sandbox`, WebGL 1 and web search worked, and the agent wrote a page, opened it and received its script error.
 
@@ -16,7 +22,7 @@ Not tested: a live model following the page-testing instruction, a real phone, a
 
 ## JoltDesk Web, step 1 (December 19, 2026)
 
-Merged to `main`, not in a desktop release. Adds a hosted mode, off by default: login, encrypted API keys, server folder picker, upload, download and zip, isolated previews, reconnect, phone layout, web app manifest, Docker image and compose file. New files: `hosted.mjs`, `hosted-auth.mjs`, `set-login.mjs`, `public/hosted.mjs`, `public/hosted.css`, `public/login.*`, `public/manifest.webmanifest`, `Dockerfile`, `compose.yaml`, `docs/WEB.md`, and two tests. Changed: `server.mjs`, `public/app.js`, `bundle-engine.mjs`, `engine-updater.mjs`. New dependency: `yazl`.
+Merged to `main`. Adds a hosted mode, off by default: login, encrypted API keys, server folder picker, upload, download and zip, isolated previews, reconnect, phone layout, web app manifest, Docker image and compose file. New files: `hosted.mjs`, `hosted-auth.mjs`, `set-login.mjs`, `public/hosted.mjs`, `public/hosted.css`, `public/login.*`, `public/manifest.webmanifest`, `Dockerfile`, `compose.yaml`, `docs/WEB.md`, and two tests. Changed: `server.mjs`, `public/app.js`, `bundle-engine.mjs`, `engine-updater.mjs`. New dependency: `yazl`.
 
 Verification: `npm test` passed 82 with one existing skip, including the new `hosted.test.mjs`. `hosted-ui-check` passed in Edge with the real engine. 12 desktop UI checks passed; `chat-refinements-check` still fails as before. On a Linux x64 Docker host, a container with the compose limits ran a file write with the Linux engine and a fixture model, live viewing, a second phone-sized session, undo, and the terminal; it used about 110 MB when idle.
 
@@ -202,7 +208,7 @@ Verification: `npm test` passed 46 tests with one existing skip. `files-web-ui-c
 
 ## Current state
 
-The latest desktop release is 0.15.2 (Windows ARM64, zip only). `main` also has JoltDesk Web (hosted mode, live server browser, installable app), which is not in a desktop release yet. The desktop app does not load the hosted files, but `browser-pane.cjs`, `web-tools.cjs`, `server.mjs`, `rpc.mjs` and `approval.ts` changed, so run `packaged-check` before the next release. JoltDesk Web is deployed from source with Docker; see `docs/WEB.md`.
+The latest desktop release is 0.16.0 (Windows ARM64, zip only). `main` also has JoltDesk Web (hosted mode, live server browser, installable app). The desktop app does not load the hosted files. JoltDesk Web is deployed from source with Docker; see `docs/WEB.md`.
 
 ## Recently completed
 
@@ -270,7 +276,7 @@ The latest desktop release is 0.15.2 (Windows ARM64, zip only). `main` also has 
 
 ## Next step
 
-User-test JoltDesk Web with a live model: page testing after a build, reasoning levels, a real phone and the installed app. Then build and check a desktop release from `main`. Step 3 of JoltDesk Web (Android SDK in the container) needs the user's go-ahead.
+User-test JoltDesk Web with a live model: page testing after a build, reasoning levels, a real phone and the installed app. Also user-test held keys on a game with a live model. Step 3 of JoltDesk Web (Android SDK in the container) needs the user's go-ahead.
 
 Release process: `npm version <x> --no-git-tag-version`, commit, push, `node verify-bundle.mjs`, then `npx electron-builder --win zip --arm64 --config.directories.output=release-dist` in the background (the zip step takes several minutes). Publish with `gh release create v<x> release-dist/JoltDesk-<x>-win-arm64.zip`. Publish only when the user asks. The safety check blocks releases they did not request.
 
@@ -278,7 +284,7 @@ Release process: `npm version <x> --no-git-tag-version`, commit, push, `node ver
 
 Desktop app:
 
-- Build and check a packaged release that includes the shared changes made for JoltDesk Web.
+- The agent cannot click a point on a canvas, only numbered elements.
 - Not yet confirmed with a live model: Continue after a reply without an answer (0.15.2), compaction progress including automatic compaction (0.15.1), MCP tools (0.14.24), and workers.
 - Try the folder picker by hand on Electron 45.
 - The Windows build is unsigned, and only ARM64 is released. Windows x64, macOS and Linux builds are not made or tested.
