@@ -68,6 +68,7 @@ function scrollPage(direction,pages){
   return Math.round(scrollY);
 }
 
+const MAX_HOLD=30;
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const loopback=host=>/^(localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i.test(host);
 
@@ -114,9 +115,40 @@ function createBrowserAgent({getActiveTab,createTab,waitForLoad,reveal,isAttache
     contents.sendInputEvent({type:'mouseDown',x,y,button:'left',clickCount:1});
     contents.sendInputEvent({type:'mouseUp',x,y,button:'left',clickCount:1});
   }
+  function keyCode(key){
+    const code=KEYS[key]||(/^[a-z0-9]$/i.test(key)?key.toLowerCase():null);
+    if(!code)throw new Error(`Use one of these keys: ${Object.keys(KEYS).filter(k=>!['Up','Down','Left','Right'].includes(k)).join(', ')}, or a letter or digit. Join keys with + to hold them together.`);
+    return code;
+  }
+  // "ArrowUp+ArrowRight" with seconds, or several steps in a row, as a person would drive a game.
+  function keySteps(input){
+    const list=Array.isArray(input.steps)&&input.steps.length?input.steps:[input];
+    if(list.length>20)throw new Error('Use at most 20 steps.');
+    const steps=list.map(step=>{
+      const seconds=step?.seconds===undefined?0:Number(step.seconds);
+      if(!Number.isFinite(seconds)||seconds<0)throw new Error('Seconds must be zero or more.');
+      return {codes:[...new Set(String(step?.key||'').split('+').map(key=>keyCode(key.trim())))],seconds};
+    });
+    if(steps.reduce((sum,step)=>sum+step.seconds,0)>MAX_HOLD)throw new Error(`Hold keys for at most ${MAX_HOLD} seconds in one call.`);
+    return steps;
+  }
+  // Keys stay down between steps that share them. The page is read before the last keys are
+  // released, so a speed or score shows its value while playing. Letters are sent as key
+  // events only, never as text, so they cannot fill in a field.
+  async function holdKeys(tab,steps,signal,read){
+    const contents=tab.view.webContents,down=new Set();
+    const release=keep=>{for(const code of [...down])if(!keep.includes(code)){contents.sendInputEvent({type:'keyUp',keyCode:code});down.delete(code);}};
+    try{
+      for(const {codes,seconds} of steps){
+        release(codes);
+        for(const code of codes)if(!down.has(code)){contents.sendInputEvent({type:'keyDown',keyCode:code});down.add(code);}
+        for(const end=Date.now()+Math.max(seconds*1000,60);Date.now()<end;){signal?.throwIfAborted();await sleep(Math.min(100,Math.max(1,end-Date.now())));}
+      }
+      return await read();
+    }finally{release([]);}
+  }
   function pressKey(contents,key){
-    const code=KEYS[key];
-    if(!code)throw new Error(`Use one of these keys: ${Object.keys(KEYS).filter(k=>!['Up','Down','Left','Right'].includes(k)).join(', ')}.`);
+    const code=keyCode(key);
     contents.sendInputEvent({type:'keyDown',keyCode:code});
     if(code==='Enter')contents.sendInputEvent({type:'char',keyCode:'\r'});
     if(code==='Space')contents.sendInputEvent({type:'char',keyCode:' '});
@@ -164,7 +196,9 @@ function createBrowserAgent({getActiveTab,createTab,waitForLoad,reveal,isAttache
         return checkedSnapshot(tab);
       }
       case 'browser-press':{
-        pressKey(contents,String(input.key||''));
+        const steps=keySteps(input);
+        if(steps.length>1||steps[0].codes.length>1||steps[0].seconds)return holdKeys(tab,steps,signal,()=>checkedSnapshot(tab));
+        pressKey(contents,String(input.key));
         await settle(tab,signal);
         return checkedSnapshot(tab);
       }

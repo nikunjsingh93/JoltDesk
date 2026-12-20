@@ -63,6 +63,8 @@ try{
   assert.ok(result.ok.scroll.top>0,'page should scroll down');
   result=await agent('browser-press',{key:'End'});
   assert.ok(result.ok.scroll.top+result.ok.scroll.view>=result.ok.scroll.height-10,'End should reach the bottom');
+  result=await agent('browser-press',{steps:[{key:'ArrowUp',seconds:.5},{key:'ArrowUp+w',seconds:.5}]});
+  assert.equal(result.error,undefined,result.error);
   result=await agent('browser-press',{key:'F13'});
   assert.match(result.error,/Use one of these keys/);
 

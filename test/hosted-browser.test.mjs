@@ -30,6 +30,16 @@ test('the agent opens, reads, uses and photographs a page it built',{skip},async
     await run('browser-type',{element:0,text:'Ada'});
     assert.match((await run('browser-click',{element:2})).text,/Hi Ada/);
     assert.equal((await run('browser-press',{key:'ArrowUp'})).title,'Jumped true');
+    // Holding keys, alone, together and in a row, with every key released at the end.
+    const held=path.join(dir,'hold.html');await fs.writeFile(held,`<title>Hold</title><p id="now"></p><input type="password" id="p"><script>const down={},log=[];let t={};for(const type of ['keydown','keyup'])addEventListener(type,e=>{if(e.repeat)return;if(type==='keydown'){down[e.code]=1;t[e.code]=performance.now();}else{delete down[e.code];log.push(e.code+':'+Math.round((performance.now()-t[e.code])/100)/10);}now.textContent='down '+Object.keys(down)+' log '+log;});</script>`);
+    await run('browser-open',{url:held});
+    assert.match((await run('browser-press',{key:'ArrowUp+d',seconds:1})).text,/down ArrowUp,KeyD/);
+    let text=(await run('browser-read',{})).text;assert.match(text,/down log/);assert.match(text,/ArrowUp:1(\.[0-3])?\b/);
+    assert.match((await run('browser-press',{steps:[{key:'w',seconds:0.5},{key:'w+a',seconds:0.5}]})).text,/down KeyW,KeyA/);
+    text=(await run('browser-read',{})).text;assert.match(text,/KeyW:1(\.[0-4])?\b/);assert.match(text,/down log/);
+    await assert.rejects(run('browser-press',{key:'ArrowUp',seconds:31}),/at most 30/);await assert.rejects(run('browser-press',{key:'F13'}),/Use one of these keys/);
+    await assert.rejects(browser.agent('browser-press',{key:'ArrowUp',seconds:20},AbortSignal.timeout(400),files));assert.match((await run('browser-read',{})).text,/down log/);
+    await run('browser-open',{url:page});
     await assert.rejects(run('browser-type',{element:1,text:'x'}),/password/);
     const shot=await run('browser-screenshot',{});assert.equal(Buffer.from(shot.image,'base64').subarray(0,2).toString('hex'),'ffd8');
     // The same limits as the desktop app.

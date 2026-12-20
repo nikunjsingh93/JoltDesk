@@ -268,7 +268,7 @@ export function createHostedBrowser({executable,profile,args,idleMs=15*60*1000,c
           const down=event.type==='mouseDown';
           params=['Input.dispatchMouseEvent',{type:{mouseMove:'mouseMoved',mouseDown:'mousePressed',mouseUp:'mouseReleased'}[event.type],x:event.x,y:event.y,button:event.button||'none',buttons:down?1:0,clickCount:event.clickCount||0,modifiers}];
         }else if(event.type==='char')params=['Input.dispatchKeyEvent',{type:'char',text:event.keyCode,unmodifiedText:event.keyCode}];
-        else{const [key,code,name]=KEYS[event.keyCode];params=['Input.dispatchKeyEvent',{type:event.type==='keyDown'?'rawKeyDown':'keyUp',key,code:name||key,windowsVirtualKeyCode:code}];}
+        else{const letter=event.keyCode.toUpperCase(),[key,code,name]=KEYS[event.keyCode]||[event.keyCode,letter.charCodeAt(0),(/\d/.test(letter)?'Digit':'Key')+letter];params=['Input.dispatchKeyEvent',{type:event.type==='keyDown'?'rawKeyDown':'keyUp',key,code:name||key,windowsVirtualKeyCode:code}];}
         tab.send(...params).catch(()=>{});
       },
       async capturePage(){
