@@ -1,4 +1,4 @@
-export function makeRuntime(chat){return {chat,messages:[],streaming:null,running:false,started:0,chars:0,usage:{},stats:{},finalSeconds:0,stage:'Working…',inspector:{files:{},tools:{}},workerProgress:{},compaction:null,approval:null,files:[],draft:'',followChat:true};}
+export function makeRuntime(chat){return {chat,messages:[],streaming:null,running:false,started:0,chars:0,usage:{},stats:{},finalSeconds:0,stage:'Working…',inspector:{files:{},tools:{}},workerProgress:{},compaction:null,approval:null,waiting:[],files:[],draft:'',followChat:true};}
 export function trackTool(state,event){
   const info=state.inspector||(state.inspector={files:{},tools:{}});
   if(event.type==='tool_execution_start'){
@@ -41,6 +41,8 @@ export function compactionText(c){
 export function reduceBackground(s,e,now=performance.now()){
   trackTool(s,e);trackCompaction(s,e,now);
   if(e.type==='agent_start'){s.running=true;s.started=now;}
+  if(e.type==='queue')s.waiting=e.items;
+  if(e.type==='message_end'&&e.fromQueue)s.messages.push(e.message);
   if(e.type==='worker_batch')s.workerProgress={};
   if(e.type==='worker_status'){s.workerProgress||={};s.workerProgress[e.index]={...(s.workerProgress[e.index]||{}),...e};s.stage='Worker '+(e.index+1)+' · '+e.state;}
   if(e.type==='model_loading'&&!s.chars)s.stage=e.loading?'Loading model…':'Processing request · awaiting streamed tokens…';

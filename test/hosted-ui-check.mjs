@@ -1,5 +1,6 @@
 // Browser check of hosted mode with the real engine: log in, watch a file being written,
 // close the tab, come back on a phone-sized screen while it still runs, preview, undo, reconnect.
+import assert from 'node:assert/strict';
 import { chromium, expect } from '@playwright/test';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -89,6 +90,13 @@ try{
   await mobile.fill('#prompt','Sent from the phone');await mobile.click('#send');
   await expect(page.locator('.message.user',{hasText:'Sent from the phone'})).toHaveCount(1,{timeout:15000});await expect(mobile.locator('.message.user',{hasText:'Sent from the phone'})).toHaveCount(1);
   await expect(page.locator('#send')).not.toHaveClass(/running/,{timeout:20000});await expect(page.locator('#messages')).toContainText('Your workspace is ready');
+  // A message sent while the agent works shows once on both devices, and the phone has room for its buttons.
+  provider.setDelay(90);await page.fill('#prompt','Work on this');await page.click('#send');await expect(mobile.locator('#send')).toHaveClass(/running/,{timeout:15000});
+  await mobile.fill('#prompt','Steered from the phone');await expect(mobile.locator('#steer')).toBeVisible();
+  assert.ok(await mobile.evaluate(()=>{const r=document.querySelector('#steer').getBoundingClientRect();return r.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth;}),'The send buttons fit on a phone');
+  await mobile.screenshot({path:path.resolve('work/screenshots/steering-phone.png')});await mobile.click('#steer');
+  await expect(page.locator('.waiting-message')).toHaveCount(1);await expect(page.locator('#send')).not.toHaveClass(/running/,{timeout:40000});
+  for(const view of [page,mobile]){await expect(view.locator('.message.user',{hasText:'Steered from the phone'})).toHaveCount(1);await expect(view.locator('.message.user',{hasText:'Work on this'})).toHaveCount(1);await expect(view.locator('.waiting-message')).toHaveCount(0);}
   // The agent is told to test the pages it builds, and opens one in the server browser.
   await fs.writeFile(path.join(dir,'projects','snake','check.html'),'<title>Built page</title><h1>Built by the agent</h1><script>brokenCall()</script>');
   provider.tool('browser_open',{url:path.join(dir,'projects','snake','check.html')});await page.click('#panel-files');await page.fill('#prompt','Check the page');await page.click('#send');

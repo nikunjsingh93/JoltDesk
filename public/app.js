@@ -439,8 +439,9 @@ $('#scroll-area').addEventListener('scroll',e=>{followChat=atScrollEnd(e.current
 const chatResize=new ResizeObserver(scrollBottom);
 chatResize.observe($('#messages'));
 chatResize.observe($('#scroll-area'));
-function setRunning(value,save=true){if(running&&!value)finalSeconds=(performance.now()-started)/1000;const changed=running!==value;running=value;$('#activity').classList.toggle('hidden',!value);$('#send').textContent=value?'■':'↑';$('#send').classList.toggle('running',value);$('#send').title=value?'Stop this reply':'Send message';$('#model').disabled=value;$('#thinking').disabled=value;$('#web-tools').disabled=value;$('#workers-button').disabled=value;$('#mcp-button').disabled=value;$('#status').textContent=value?'Working':'Ready';if(value&&changed){started=performance.now();lastDeltaAt=0;chars=0;usage={};finalSeconds=0;$('#activity-text').textContent='Waiting for model…';}if(streaming)mountActivity(streaming);updateMetrics();if(save)saveCurrentState();}
+function setRunning(value,save=true){if(running&&!value)finalSeconds=(performance.now()-started)/1000;const changed=running!==value;running=value;$('#activity').classList.toggle('hidden',!value);$('#send').textContent=value?'■':'↑';$('#send').classList.toggle('running',value);$('#send').title=value?'Stop this reply':'Send message';$('#model').disabled=value;$('#thinking').disabled=value;$('#web-tools').disabled=value;$('#workers-button').disabled=value;$('#mcp-button').disabled=value;$('#status').textContent=value?'Working':'Ready';$('#prompt').placeholder=value?'Add a message while it works…':'Ask anything, or build something…';if(value&&changed){started=performance.now();lastDeltaAt=0;chars=0;usage={};finalSeconds=0;$('#activity-text').textContent='Waiting for model…';}if(streaming)mountActivity(streaming);updateMetrics();if(save)saveCurrentState();}
 function updateMetrics(){
+  paintSteer();
   $('#activity').classList.toggle('hidden',!running||!!(streaming?.isThinking&&streaming.el?.querySelector('.thinking-box')));
   const seconds=running?(performance.now()-started)/1000:finalSeconds,estimated=!usage.output&&running,output=usage.output|| (running?Math.ceil(chars/4):stats.tokens?.output||0);
   if(streaming?.el){paintReplyMetrics(streaming,streaming.el);paintThinking(streaming,streaming.el);}
@@ -466,7 +467,7 @@ setInterval(()=>{if(running)updateMetrics();},200);
 async function newChat(targetProjectId=projectId){try{saveCurrentState();const chat=await api('/chats',{projectId:targetProjectId,model:$('#model').value,webEnabled:!current&&$('#web-tools').checked});config.chats.unshift(chat);await openChat(chat);}catch(e){toast(e.message);}}
 async function openChat(chat){
   hosted?.opened(chat);
-  saveCurrentState();const seq=++generation;current=chat;projectId=chat.projectId||null;if(projectId){projectExpansion[projectId]=true;saveProjectExpansion();}messages=[];streaming=null;stats={};workerProgress={};compaction=null;running=false;ws=null;approval=null;$('#approval-dialog').close();$('#prompt').value='';files=[];renderFiles();renderSidebar();renderChat();setRunning(false,false);
+  saveCurrentState();const seq=++generation;current=chat;projectId=chat.projectId||null;if(projectId){projectExpansion[projectId]=true;saveProjectExpansion();}messages=[];streaming=null;stats={};workerProgress={};compaction=null;running=false;ws=null;approval=null;$('#approval-dialog').close();$('#prompt').value='';files=[];renderFiles();renderWaiting();renderSidebar();renderChat();setRunning(false,false);
   try{
     // A chat still opens when its API is offline, so it can be read or moved to a working API.
     let offline=null;
@@ -478,7 +479,7 @@ async function openChat(chat){
     socket.onopen=()=>{socket.send(JSON.stringify({type:'levels'}));if(current?.id===chat.id&&!s.loading)$('#status').textContent='Pi-Bolt connected';};
     socket.onclose=()=>{s.running=false;if(current?.id===chat.id){setRunning(false);$('#status').textContent='Connection closed · reopen chat to reconnect';}renderSidebar();if(hosted&&current?.id===chat.id&&chatStates.get(chat.id)===s)hosted.disconnected();};
     await new Promise((resolve,reject)=>{if(socket.readyState===1)resolve();else{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',()=>reject(new Error('Could not connect to this chat.')),{once:true});}});
-    const history=await api(`/chats/${chat.id}/history`);s.messages=history.messages.map(m=>({...m,replyMetrics:history.replyMetrics?.[m.timestamp]}));s.stats=history.stats;s.workerProgress=history.workerProgress||{};if(history.stats?.contextUsage?.tokens===null)for(const m of s.messages)m.beforeCompaction=true;s.compaction=history.compaction?{...history.compaction,at:s.messages.length,startedAt:performance.now()-history.compaction.elapsedMs}:null;s.running=!!(history.busy||history.state?.isStreaming);s.approval=history.approval;
+    const history=await api(`/chats/${chat.id}/history`);s.messages=history.messages.map(m=>({...m,replyMetrics:history.replyMetrics?.[m.timestamp]}));s.stats=history.stats;s.workerProgress=history.workerProgress||{};if(history.stats?.contextUsage?.tokens===null)for(const m of s.messages)m.beforeCompaction=true;s.compaction=history.compaction?{...history.compaction,at:s.messages.length,startedAt:performance.now()-history.compaction.elapsedMs}:null;s.running=!!(history.busy||history.state?.isStreaming);s.approval=history.approval;s.waiting=history.waiting||[];
     if(history.live){s.streaming={...history.live,startedAt:performance.now()-history.live.elapsedMs,turnStartedAt:performance.now()-(history.live.turnElapsedMs??history.live.elapsedMs),thinkingTickAt:performance.now()};if(history.live.firstDeltaMs!=null)s.streaming.generationStartedAt=s.streaming.startedAt+history.live.firstDeltaMs;const i=s.messages.findIndex(m=>m.role==='assistant'&&m.timestamp===s.streaming.timestamp);if(i>=0)s.messages[i]=s.streaming;else s.messages.push(s.streaming);s.stage=s.streaming.isThinking?'Thinking…':'Writing a response…';}
     s.offline=offline||history.offline||null;
     s.started=s.streaming?.turnStartedAt??performance.now();s.loaded=true;s.loading=false;for(const e of s.queue)if(e.seq==null||e.seq>history.sequence)reduceBackground(s,e);s.queue=[];s.resolveReady();
@@ -500,10 +501,20 @@ function showOffline(info){
   else if(info.kind==='removed'){toast('This chat’s API was removed. You can read this chat. Pick a model to continue.');$('#status').textContent='API removed';}
   else{toast(`This chat could not start: ${info.message} Showing the saved conversation. Pick a model to continue.`);$('#status').textContent='Read-only';}
 }
-function restoreChatState(s){promptTotal=0;compaction=s.compaction||null;workerProgress=s.workerProgress||{};current=s.chat;renderWorkerButton();messages=s.messages;streaming=s.streaming;running=s.running;started=s.started;chars=s.chars;usage=s.usage;stats=s.stats;finalSeconds=s.finalSeconds;ws=s.ws;files=s.files;followChat=s.followChat;approval=s.approval;$('#prompt').value=s.draft||'';$('#activity-text').textContent=s.stage;renderFiles();renderSidebar();renderChat();setRunning(s.running);$('#activity-text').textContent=s.stage;$('#status').textContent=s.running?(s.stage?.startsWith('Thinking')?'Generating':s.stage):'Pi-Bolt connected';if(approval)showApproval(approval);scrollBottom();document.body.classList.remove('sidebar-open');}
+function restoreChatState(s){promptTotal=0;compaction=s.compaction||null;workerProgress=s.workerProgress||{};current=s.chat;renderWorkerButton();messages=s.messages;streaming=s.streaming;running=s.running;started=s.started;chars=s.chars;usage=s.usage;stats=s.stats;finalSeconds=s.finalSeconds;ws=s.ws;files=s.files;followChat=s.followChat;approval=s.approval;$('#prompt').value=s.draft||'';$('#activity-text').textContent=s.stage;renderFiles();renderSidebar();renderChat();setRunning(s.running);$('#activity-text').textContent=s.stage;$('#status').textContent=s.running?(s.stage?.startsWith('Thinking')?'Generating':s.stage):'Pi-Bolt connected';renderWaiting();if(approval)showApproval(approval);scrollBottom();document.body.classList.remove('sidebar-open');}
+// A waiting message the user took back, or one that could not be sent.
+function takeBackMessage(s,e){
+  const here=current?.id===s.chat.id,join=draft=>draft?.trim()?e.text+'\n\n'+draft:e.text;
+  if(here){$('#prompt').value=join($('#prompt').value);files=[...e.files,...files];renderFiles();$('#prompt').focus();saveCurrentState();}
+  else{s.draft=join(s.draft);s.files=[...e.files,...s.files];}
+  if(e.message)toast(e.message);
+}
 function deliverChatEvent(s,e){
   // Show a message that was sent to this chat from another device.
-  if(hosted&&e.type==='message_end'&&e.message?.role==='user'){
+  if(e.type==='queue')s.waiting=e.items;
+  if(e.type==='queue_returned'){takeBackMessage(s,e);return;}
+  if(e.fromQueue&&current?.id===s.chat.id){messages.push(e.message);$('#welcome').classList.add('hidden');$('#messages').append(messageNode(e.message));scrollBottom();}
+  if(hosted&&!e.fromQueue&&e.type==='message_end'&&e.message?.role==='user'){
     if(s.sentHere)s.sentHere=false;
     else{s.messages.push(e.message);if(current?.id===s.chat.id){$('#welcome').classList.add('hidden');$('#messages').append(messageNode(e.message));scrollBottom();}}
   }
@@ -584,6 +595,7 @@ function onEvent(e){
     $('#status').textContent=reply?.stopReason==='aborted'?'Stopped':reply?.errorMessage||reply?.stopReason==='error'?'Attention needed':endedWithoutAnswer(reply)?'Stopped without an answer':'Response complete';
   }
   if(e.type==='agent_start'&&!running)setRunning(true);
+  if(e.type==='queue')renderWaiting();
   if(e.type==='stats'){stats=e.data;updateMetrics();}
   if(e.type==='chat_updated'){Object.assign(current,e.chat);$('#chat-title').textContent=current.title;renderSidebar();}
   if(e.type==='model_state'){
@@ -611,6 +623,27 @@ function showApproval(e){
 function answerApproval(allow){if(approval&&ws?.readyState===1)ws.send(JSON.stringify({type:'ui_response',id:approval.id,confirmed:allow,cancelled:!allow,value:$('#approval-value')?.value}));approval=null;saveCurrentState();$('#approval-dialog').close();}
 $('#allow').onclick=()=>answerApproval(true);$('#deny').onclick=()=>answerApproval(false);$('#approval-dialog').addEventListener('cancel',e=>{e.preventDefault();answerApproval(false);});
 // With a text, sends that and leaves the message box and its files alone.
+// While the agent works, a message can join at its next step or wait until it finishes.
+function paintSteer(){const show=running&&(!!$('#prompt').value.trim()||!!files.length);for(const button of [$('#steer'),$('#send-next')])button.hidden=!show;}
+function sendWhileRunning(type){
+  const text=$('#prompt').value.trim();if(!text&&!files.length)return;
+  if(ws?.readyState!==1){toast('Not connected. Your message is still in the box.');return;}
+  ws.send(JSON.stringify({type,message:text,files}));$('#prompt').value='';files=[];renderFiles();paintSteer();saveCurrentState();$('#prompt').focus();
+}
+function renderWaiting(){
+  const items=chatStates.get(current?.id)?.waiting||[],box=$('#waiting');box.hidden=!items.length;
+  box.replaceChildren(...items.map(item=>{
+    const row=document.createElement('div'),text=document.createElement('span'),state=document.createElement('small');
+    row.className='waiting-message';row.dataset.kind=item.paused?'paused':item.kind;
+    text.textContent=[item.text,...item.files.map(name=>'📎 '+name)].filter(Boolean).join(' · ');text.title=item.text;
+    state.textContent=item.paused?'Not sent':item.kind==='steer'?'At the next step':'When it finishes';
+    const button=(label,title,message)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.title=title;b.setAttribute('aria-label',title);b.onclick=()=>{if(ws?.readyState===1)ws.send(JSON.stringify({...message,id:item.id}));};return b;};
+    row.append(state,text);
+    if(item.paused||item.kind==='next')row.append(button('Send now','Send this message now',{type:'queue_send'}));
+    row.append(button('Edit','Put this message back in the box',{type:'queue_remove',edit:true}),button('✕','Remove this message',{type:'queue_remove'}));
+    return row;
+  }));
+}
 async function send(direct){
   const own=typeof direct!=='string';
   if(apiSwitchPending){try{await apiSwitchPending;}catch(e){toast(e.message);return;}}
@@ -663,7 +696,8 @@ $('#workers-button').onclick=async()=>{
 };
 $('#workers-cancel').onclick=()=>$('#workers-dialog').close();
 $('#workers-save').onclick=async()=>{try{const workerSlots=[...$('#worker-selects').querySelectorAll('.worker-slot')].map(row=>{const value=row.querySelector('select').value;return value?{...JSON.parse(value),enabled:row.querySelector('input').checked}:null;}).filter(Boolean);await patchChat({workerSlots});renderWorkerButton();$('#workers-dialog').close();}catch(e){toast(e.message);}};
-$('#send').onclick=send;$('#prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}};
+$('#send').onclick=send;$('#steer').onclick=()=>sendWhileRunning('steer');$('#send-next').onclick=()=>sendWhileRunning('next');$('#prompt').addEventListener('input',paintSteer);
+$('#prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(running)sendWhileRunning(e.altKey?'next':'steer');else send();}};
 $('#new-chat').onclick=$('#add-conversation').onclick=()=>newChat(null);$('#search').oninput=renderSidebar;
 $('#settings').onclick=$('#welcome-connect').onclick=()=>{$('#settings-dialog').showModal();refreshEngine();};
 $('#settings-dialog').addEventListener('toggle',e=>{if(e.newState==='open')refreshConnectionStatuses();});
@@ -785,7 +819,7 @@ $('#permission').onchange=async()=>{const mode=$('#permission').value;$('#permis
 $('#add-project').onclick=()=>$('#project-dialog').showModal();
 $('#browse').onclick=async()=>{try{const r=await api('/pick-folder',{});if(r.path){$('#project-path').value=r.path;if(!$('#project-name').value)$('#project-name').value=r.path.split(/[\\/]/).at(-1);}}catch(e){toast(e.message);}};
 $('#project-form').onsubmit=async e=>{e.preventDefault();try{const p=await api('/projects',{name:$('#project-name').value,path:$('#project-path').value});config.projects.push(p);projectId=p.id;$('#project-dialog').close();renderSidebar();await newChat();}catch(e){$('#project-feedback').textContent=e.message;}};
-function renderFiles(){$('#attachments').innerHTML=files.map((f,i)=>`<div class="attachment" title="${esc(f.path||'Saved copy after sending')}">▧ ${esc(f.name)} · ${esc(f.path?(f.path.split(/[\\/]/).slice(-2,-1)[0]||f.path):'saved copy')} <button data-index="${i}" title="Remove attachment">✕</button></div>`).join('');$('#attachments').querySelectorAll('button').forEach(b=>b.onclick=()=>{files.splice(Number(b.dataset.index),1);renderFiles();});}
+function renderFiles(){paintSteer();$('#attachments').innerHTML=files.map((f,i)=>`<div class="attachment" title="${esc(f.path||'Saved copy after sending')}">▧ ${esc(f.name)} · ${esc(f.path?(f.path.split(/[\\/]/).slice(-2,-1)[0]||f.path):'saved copy')} <button data-index="${i}" title="Remove attachment">✕</button></div>`).join('');$('#attachments').querySelectorAll('button').forEach(b=>b.onclick=()=>{files.splice(Number(b.dataset.index),1);renderFiles();});}
 async function addFiles(list){
   const draft=files;
   const errors=[];

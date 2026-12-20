@@ -54,6 +54,7 @@
       "engine-updater.mjs",
       "connections.mjs",
       "checkpoints.mjs",
+      "message-queue.mjs",
       "git.mjs",
       "terminal.mjs",
       "skills.mjs",

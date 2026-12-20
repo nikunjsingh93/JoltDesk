@@ -1,3 +1,4 @@
+import {createMessageQueue} from './message-queue.mjs';
 import express from 'express';
 import { WebSocketServer } from 'ws';
 import { createServer } from 'node:http';
@@ -96,6 +97,8 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
   const metricsDir=path.join(dataDir,'reply-metrics');await fs.mkdir(metricsDir,{recursive:true});
   const checkpoints=createCheckpoints(path.join(dataDir,'checkpoints'));
   const restoreNotes=new Map();
+  // Messages sent while a chat is working.
+  const queue=createMessageQueue({broadcast:(id,event)=>broadcast(id,event),runner:id=>runners.get(id),start:(...args)=>startPrompt(...args),prepare:(...args)=>prepareMessage(...args)});
   // Unsloth Studio reports the loaded model's real context at /v1/status. A reply or a
   // freshly started chat proves which model is loaded, so check again then and keep
   // the confirmed value. The chat's engine restarts with it before its next message.
@@ -315,6 +318,12 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
           const write=(metricWrites.get(chat.id)||Promise.resolve()).then(async()=>{const entries=await replyMetrics(chat.id);entries[e.message.timestamp]=e.replyMetrics;await fs.writeFile(path.join(metricsDir,chat.id+'.json'),JSON.stringify(entries));}).catch(()=>{});metricWrites.set(chat.id,write);
           audit({type:'reply_end',chatId:chat.id,stopReason:e.message.stopReason,...e.replyMetrics,firstDeltaMs:rpc.firstDelta,deltaCount:rpc.deltaCount});
         }
+        if(e.type==='message_end'&&e.message?.role==='assistant')rpc.lastStop=e.message.stopReason;
+        // Windows draw a prompt when it is sent. They draw a message that had to wait when it arrives here.
+        if(e.type==='message_end'&&e.message?.role==='user'&&!chat._worker){
+          if(rpc.promptPending){rpc.promptPending=false;if(rpc.promptFromQueue)e.fromQueue=true;}
+          else{e.fromQueue=true;queue.delivered(chat.id);}
+        }
         if(e.type==='agent_start')rpc.busy=true;
         if(['bash','powershell'].includes(e.toolName)){
           if(e.type==='tool_execution_start')terminals.agentStart(chat.id,chatCwd(chat),{id:e.toolCallId,tool:e.toolName,command:e.args?.command});
@@ -324,8 +333,9 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
         if(e.type==='agent_settled'){rpc.busy=false;finishTurn(chat.id,rpc);refreshStudioContext(chat,rpc).catch(()=>{});terminals.agentSettled(chat.id);sessionStats(rpc).then(s=>broadcast(chat.id,{type:'stats',data:s})).catch(()=>{});}
         if(e.type==='message_end'&&e.message?.role==='assistant'&&e.message.errorMessage&&e.message.stopReason!=='aborted')broadcast(chat.id,{type:'app_error',message:e.message.errorMessage});
         broadcast(chat.id,e);
+        if(e.type==='agent_settled'&&!chat._worker)queue.settled(chat,!e.aborted&&!['error','aborted'].includes(rpc.lastStop)).catch(()=>{});
       });
-      rpc.on('closed',message=>{finishTurn(chat.id,rpc);if(runners.get(chat.id)===rpc){runners.delete(chat.id);broadcast(chat.id,{type:'engine_closed',message});}});
+      rpc.on('closed',message=>{finishTurn(chat.id,rpc);if(runners.get(chat.id)===rpc){runners.delete(chat.id);queue.closed(chat.id);broadcast(chat.id,{type:'engine_closed',message});}});
       await rpc.command('get_state');await rpc.command('prompt',{message:'/bolt-capabilities'});runners.set(chat.id,rpc);refreshStudioContext(chat,rpc).catch(()=>{});return rpc;
     })();starting.set(chat.id,promise);
     try{return await promise;}finally{starting.delete(chat.id);}
@@ -566,14 +576,14 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
   app.delete('/api/chats/:id',async(req,res)=>{
     const chat=meta.chats.find(c=>c.id===req.params.id);if(!chat)return res.status(404).json({error:'Chat not found'});
     const blocker=deleteBlocker(chat);if(blocker)return res.status(409).json({error:blocker});
-    await archiveChat(chat);res.json({deleted:true});
+    await archiveChat(chat);queue.forget(chat.id);res.json({deleted:true});
   });
   // Removes a project and its chats from JoltDesk. The project folder is not touched.
   app.delete('/api/projects/:id',async(req,res)=>{
     const project=meta.projects.find(p=>p.id===req.params.id);if(!project)return res.status(404).json({error:'Project not found'});
     const chats=meta.chats.filter(c=>c.projectId===project.id);
     if(chats.some(c=>deleteBlocker(c)))return res.status(409).json({error:'Stop this project’s running responses before removing it.'});
-    for(const chat of chats)await archiveChat(chat);
+    for(const chat of chats){await archiveChat(chat);queue.forget(chat.id);}
     meta.projects=meta.projects.filter(p=>p.id!==project.id);await save();
     res.json({deleted:true,chats:chats.map(c=>c.id)});
   });
@@ -597,7 +607,7 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
       return res.json({messages:await savedMessages(chat.id),stats:{},state:null,busy:false,sequence:0,live:null,approval:null,replyMetrics:await replyMetrics(chat.id),offline:{kind:'engine',api:profile?.name||'This chat’s API',message:error.message}});
     }const [messages,stats,state]=await Promise.all([rpc.command('get_messages'),sessionStats(rpc),rpc.command('get_state')]);
     const metrics=await replyMetrics(chat.id),live=rpc.viewState?.streaming,compaction=rpc.viewState?.compaction;
-    res.json({messages:messages.messages,stats,state,busy:rpc.busy&&!rpc.compacting,compaction:compaction?.active?{...compaction,elapsedMs:performance.now()-compaction.startedAt}:null,sequence:rpc.eventSeq,live:live?{...live,elapsedMs:performance.now()-live.startedAt,turnElapsedMs:rpc.turnStarted==null?null:performance.now()-rpc.turnStarted,firstDeltaMs:rpc.firstDelta,thinkingDurationMs:rpc.thinkingMs+(rpc.thinkingStart!==null?performance.now()-rpc.thinkingStart:0)}:null,approval:rpc.viewState?.approval,workerProgress:rpc.viewState?.workerProgress||{},capabilities:rpc.capabilities,replyMetrics:metrics});
+    res.json({messages:messages.messages,stats,state,busy:rpc.busy&&!rpc.compacting,compaction:compaction?.active?{...compaction,elapsedMs:performance.now()-compaction.startedAt}:null,sequence:rpc.eventSeq,live:live?{...live,elapsedMs:performance.now()-live.startedAt,turnElapsedMs:rpc.turnStarted==null?null:performance.now()-rpc.turnStarted,firstDeltaMs:rpc.firstDelta,thinkingDurationMs:rpc.thinkingMs+(rpc.thinkingStart!==null?performance.now()-rpc.thinkingStart:0)}:null,waiting:queue.view(chat.id),approval:rpc.viewState?.approval,workerProgress:rpc.viewState?.workerProgress||{},capabilities:rpc.capabilities,replyMetrics:metrics});
   });
   const checkpointChat=req=>{const chat=meta.chats.find(c=>c.id===req.params.id);if(!chat)throw new Error('Chat not found');return chat;};
   app.get('/api/chats/:id/checkpoints',async(req,res)=>{checkpointChat(req);res.json({turns:await checkpoints.list(req.params.id)});});
@@ -869,6 +879,58 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     if(u.searchParams.get('token')!==token||!/^127\.0\.0\.1:\d+$/.test(req.headers.host||'')||(req.headers.origin&&req.headers.origin!==`http://${req.headers.host}`)){socket.destroy();return;}
     wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));
   });
+  // Adds attachments to a message the way the engine and the model expect them.
+  async function prepareMessage(chat,rpc,msg){
+    const id=chat.id,model=rpc.models.find(m=>m.id===chat.model)||rpc.models[0];
+    if(/^\s*\/bolt-/.test(msg.message||''))throw new Error('Use the chat controls to change tool permissions.');
+    let message=String(msg.message||'');const images=[];
+    for(const f of msg.files||[]){
+      if(!f.name||typeof f.data!=='string')throw new Error('Invalid attachment');
+      if(f.data.length>14000000)throw new Error('Attachment is too large.');
+      const kind=attachmentKind(f.name,f.type);
+      if(!kind)throw new Error(unsupportedAttachment(f.name));
+      const image=kind==='image';
+      if(image&&!model.input?.includes('image'))throw new Error('This model does not support image attachments. Choose a model that accepts images.');
+      const bytes=Buffer.from(f.data,'base64');
+      const text=bytes.toString('utf8');if(!image&&text.includes('\0'))throw new Error('Binary files are not supported.');
+      const stored=await storeAttachment({cwd:chatCwd(chat),chatId:id,name:f.name,type:f.type,data:f.data,originalPath:f.path});
+      const attr=value=>String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      if(image)images.push({type:'image',data:f.data,mimeType:f.type});
+      else message+=`\n\n<attached_file name="${attr(f.name)}" path="${attr(stored.path)}">\n${text}\n</attached_file>`;
+      message+=`\n\nThis attachment is ${stored.copy?'a saved copy':'the user’s file'} at ${stored.path}. Use this exact absolute path for all file and browser tools; do not use a similarly named file in the working folder. Use browser_open to inspect it and edit for targeted changes when requested.`;
+    }
+    return {message,images};
+  }
+  async function startPrompt(chat,msg,fromQueue){
+    const id=chat.id;let rpc=await runner(chat);
+    // The engine reads image support only when it starts. Finish the Studio check first,
+    // so a change restarts the engine before this request instead of after it.
+    if(!rpc.busy){await refreshStudioContext(chat,rpc).catch(()=>{});rpc=await runner(chat);}
+    if(!rpc.models.length||(rpc.boundConnection.provider==='openai'&&!rpc.keySnapshot))throw new Error('Connect this chat’s model API in Settings first.');
+    if(rpc.compacting)throw new Error('Wait for the context to finish compacting.');
+    if(rpc.busy)throw new Error('A response is already running.');
+    rpc.busy=true;rpc.turnStarted=performance.now();
+    try{
+      const webEnabled=!!rpc.webKey&&chat.webEnabled===true;
+      if(!!rpc.capabilities?.webEnabled!==webEnabled){
+        await rpc.command('prompt',{message:webEnabled?'/bolt-web on':'/bolt-web off'});
+        if(rpc.capabilities?.webEnabled!==webEnabled)throw new Error('The engine did not confirm the web setting.');
+      }
+      const model=rpc.models.find(m=>m.id===chat.model)||rpc.models[0];if(!model)throw new Error('Reconnect to load models.');
+      await rpc.command('set_model',{provider:model.provider,modelId:model.id});
+      const levels=await rpc.command('get_available_thinking_levels');
+      await rpc.command('set_thinking_level',{level:levels.levels.includes(chat.thinking)?chat.thinking:levels.levels.includes('medium')?'medium':levels.levels[0]});
+      const state=await rpc.command('get_state');broadcast(id,{type:'model_state',state,levels:levels.levels});
+      const {message,images}=await prepareMessage(chat,rpc,msg);
+      const note=restoreNotes.get(id);
+      if(note){await rpc.command('prompt',{message:'/bolt-note '+note});restoreNotes.delete(id);}
+      rpc.turn=await checkpoints.begin(id,{prompt:msg.message,cwd:chatCwd(chat)});
+      rpc.promptPending=true;rpc.promptFromQueue=fromQueue;
+      const accepted=await rpc.command('prompt',{message,images});
+      if(accepted?.disposition==='handled'){rpc.busy=false;rpc.promptPending=false;finishTurn(id,rpc);broadcast(id,{type:'agent_settled'});queue.settled(chat,true).catch(()=>{});}
+      if(chat.title==='New conversation'){chat.title=String(msg.message||'Attached files').slice(0,55);await save();broadcast(id,{type:'chat_updated',chat});}
+    }catch(e){rpc.busy=false;finishTurn(id,rpc);throw e;}
+  }
   wss.on('connection',(ws,req)=>{
     const id=new URL(req.url,'http://127.0.0.1').searchParams.get('chat');const chat=meta.chats.find(c=>c.id===id);
     if(!chat){ws.close();return;}if(!subscribers.has(id))subscribers.set(id,new Set());subscribers.get(id).add(ws);
@@ -879,49 +941,17 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
       // Opening a chat whose API is offline should not report an error until the user sends something.
       try{rpc=await runner(chat);}catch(error){if(msg.type==='levels')return;throw error;}
       if(msg.type==='prompt'){
-        // The engine reads image support only when it starts. Finish the Studio check first,
-        // so a change restarts the engine before this request instead of after it.
-        if(!rpc.busy){await refreshStudioContext(chat,rpc).catch(()=>{});rpc=await runner(chat);}
-        if(/^\s*\/bolt-(permissions|capabilities|web)\b/.test(msg.message||''))throw new Error('Use the chat controls to change tool permissions.');
-        if(!rpc.models.length||(rpc.boundConnection.provider==='openai'&&!rpc.keySnapshot))throw new Error('Connect this chat’s model API in Settings first.');
-        if(rpc.compacting)throw new Error('Wait for the context to finish compacting.');
-        if(rpc.busy)throw new Error('A response is already running.');
-        rpc.busy=true;rpc.turnStarted=performance.now();
-        try{
-          const webEnabled=!!rpc.webKey&&chat.webEnabled===true;
-          if(!!rpc.capabilities?.webEnabled!==webEnabled){
-            await rpc.command('prompt',{message:webEnabled?'/bolt-web on':'/bolt-web off'});
-            if(rpc.capabilities?.webEnabled!==webEnabled)throw new Error('The engine did not confirm the web setting.');
-          }
-          const model=rpc.models.find(m=>m.id===chat.model)||rpc.models[0];if(!model)throw new Error('Reconnect to load models.');
-          await rpc.command('set_model',{provider:model.provider,modelId:model.id});
-          const levels=await rpc.command('get_available_thinking_levels');
-          await rpc.command('set_thinking_level',{level:levels.levels.includes(chat.thinking)?chat.thinking:levels.levels.includes('medium')?'medium':levels.levels[0]});
-          const state=await rpc.command('get_state');broadcast(id,{type:'model_state',state,levels:levels.levels});
-          let message=String(msg.message||'');const images=[];
-          for(const f of msg.files||[]){
-            if(!f.name||typeof f.data!=='string')throw new Error('Invalid attachment');
-            if(f.data.length>14000000)throw new Error('Attachment is too large.');
-            const kind=attachmentKind(f.name,f.type);
-            if(!kind)throw new Error(unsupportedAttachment(f.name));
-            const image=kind==='image';
-            if(image&&!model.input?.includes('image'))throw new Error('This model does not support image attachments. Choose a model that accepts images.');
-            const bytes=Buffer.from(f.data,'base64');
-            const text=bytes.toString('utf8');if(!image&&text.includes('\0'))throw new Error('Binary files are not supported.');
-            const stored=await storeAttachment({cwd:chatCwd(chat),chatId:id,name:f.name,type:f.type,data:f.data,originalPath:f.path});
-            const attr=value=>String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-            if(image)images.push({type:'image',data:f.data,mimeType:f.type});
-            else message+=`\n\n<attached_file name="${attr(f.name)}" path="${attr(stored.path)}">\n${text}\n</attached_file>`;
-            message+=`\n\nThis attachment is ${stored.copy?'a saved copy':'the user’s file'} at ${stored.path}. Use this exact absolute path for all file and browser tools; do not use a similarly named file in the working folder. Use browser_open to inspect it and edit for targeted changes when requested.`;
-          }
-          const note=restoreNotes.get(id);
-          if(note){await rpc.command('prompt',{message:'/bolt-note '+note});restoreNotes.delete(id);}
-          rpc.turn=await checkpoints.begin(id,{prompt:msg.message,cwd:chatCwd(chat)});
-          const accepted=await rpc.command('prompt',{message,images});
-          if(accepted?.disposition==='handled'){rpc.busy=false;finishTurn(id,rpc);broadcast(id,{type:'agent_settled'});}
-          if(chat.title==='New conversation'){chat.title=String(msg.message||'Attached files').slice(0,55);await save();broadcast(id,{type:'chat_updated',chat});}
-        }catch(e){rpc.busy=false;finishTurn(id,rpc);throw e;}
-      }else if(msg.type==='abort'){await rpc.command('clear_queue');await rpc.command('abort',{},60000);}
+        await queue.prompt(chat,msg);
+      }else if(msg.type==='abort'){await Promise.race([queue.stop(chat,rpc).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1500))]);await rpc.command('abort',{},60000);}
+      else if(msg.type==='steer'||msg.type==='next'){
+        try{if(rpc.compacting)throw new Error('Wait for the context to finish compacting.');await queue.add(chat,msg.type,msg);}
+        catch(error){ws.send(JSON.stringify({type:'queue_returned',text:msg.message,files:msg.files||[],message:error.message}));}
+      }
+      else if(msg.type==='queue_send')await queue.send(chat,msg.id).catch(error=>ws.send(JSON.stringify({type:'notice',message:error.message})));
+      else if(msg.type==='queue_remove'){
+        try{const item=await queue.remove(chat,msg.id);if(msg.edit)ws.send(JSON.stringify({type:'queue_returned',text:item.text,files:item.files}));}
+        catch(error){ws.send(JSON.stringify({type:'notice',message:error.message}));}
+      }
       else if(msg.type==='ui_response'){const queue=workerApprovals.get(id),entry=queue?.[0];if(entry&&entry.id===msg.id){queue.shift();entry.worker.send({type:'extension_ui_response',id:entry.event.id,confirmed:msg.confirmed,value:msg.value,cancelled:msg.cancelled});broadcast(id,{type:'approval_resolved'});nextWorkerApproval(id);}else{rpc.send({type:'extension_ui_response',id:msg.id,confirmed:msg.confirmed,value:msg.value,cancelled:msg.cancelled});rpc.pendingApproval=null;broadcast(id,{type:'approval_resolved'});}}
       else if(msg.type==='levels'){
         if(rpc.busy)return;

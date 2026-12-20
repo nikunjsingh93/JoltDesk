@@ -51,3 +51,10 @@ aside,header,.work-panel,.engine,.divider,.footnote,.project-chats,.saved-api-ca
 .message.user .prompt-actions{position:absolute;right:2px;top:100%;margin:2px 0 0;gap:2px}
 .prompt-actions button,.reply-copy{color:var(--muted)}
 .prompt-actions button:hover,.reply-copy:hover{color:var(--text);background:transparent}
+/* Messages sent while the agent works. */
+.send-buttons{display:flex;align-items:center;gap:7px;flex-shrink:0}.send-buttons [hidden],#waiting[hidden]{display:none}
+#send-next{border:1px solid var(--line);border-radius:15px;background:transparent;color:var(--muted);padding:0 11px;height:30px;font-size:12px;white-space:nowrap}#send-next:hover{color:var(--text)}
+#waiting{display:grid;gap:5px;margin-bottom:7px;max-height:30dvh;overflow:auto}
+.waiting-message{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:5px 8px 5px 12px;font-size:13px}
+.waiting-message small{color:var(--muted);white-space:nowrap}.waiting-message span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.waiting-message button{background:transparent;border:0;color:var(--muted);padding:4px 5px;font-size:12px;white-space:nowrap}.waiting-message button:hover{color:var(--text)}

@@ -14,6 +14,7 @@ JoltDesk is an independent desktop workspace for local and remote AI model APIs.
 | `approval.ts` | App-owned Pi-Bolt extension for permissions, web tool registration, and provider timing |
 | `hosted-browser.mjs`, `public/hosted-browser.mjs`, `browser-common.cjs`, `seccomp.json` | Hosted Browser tab: Chromium on the server, streamed to the device; code shared with `browser-pane.cjs`; container rules for Chromium's sandbox |
 | `web-tools.cjs` | Public web search and read-only HTML/text extraction |
+| `message-queue.mjs` | Messages sent while a chat works. Steers wait in the engine (`steer`), "When done" messages wait here and start their own turn, and both are paused after Stop or an error. Kept in memory only |
 | `checkpoints.mjs`, `public/changes-panel.mjs`, `public/diff.mjs` | Per-request file checkpoints, restore, Myers line diff, and the Changes tab |
 | `git.mjs`, `public/git-panel.mjs` | Git status, HEAD and working-tree file contents, selective commit, push, and the Git tab |
 | `terminal.mjs`, `public/terminal-panel.mjs` | Terminal tab: user commands per chat, and live mirrors of the agent's command tools |
