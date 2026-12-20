@@ -1,0 +1,9 @@
+*
+!*.mjs
+!*.cjs
+!approval.ts
+!package.json
+!package-lock.json
+!LICENSE
+!licenses
+!public

@@ -1,0 +1,26 @@
+# JoltDesk Web
+
+JoltDesk in a browser, running in Docker on your own server. It uses the same server and interface code as the desktop app. Use it on a home network or VPN. Do not open it to the internet.
+
+## Set up
+
+1. Copy the repository to the server. In its folder, create the two folders that the container may use: `mkdir -p data projects`.
+2. Copy `.env.example` to `.env` and set `JOLT_HOSTS` to the addresses you will open, and `JOLT_BIND` to the address to listen on.
+3. Build the image: `docker compose build`.
+4. Set your username and password, then start: `docker compose run --rm joltdesk node set-login.mjs && docker compose up -d`.
+5. Open `http://<server>:4317`, log in, and add your model API in Settings.
+
+To change the password, run step 4 again with `docker compose up -d --force-recreate` at the end. Enter the current password when asked, or the saved API keys are removed. To update, replace the source, run `docker compose build` and `docker compose up -d`.
+
+## HTTPS and installing on a phone
+
+Over plain HTTP the password crosses your network unencrypted, and Android browsers do not offer to install the app. To use HTTPS with Nginx Proxy Manager, add a proxy host for port 4317 with **Websockets Support** on, limit it to your home network with an access list, and add its name to `JOLT_HOSTS`. Previews open on port 4318 over HTTP. To proxy them too, use a second host name and set `JOLT_PREVIEW_URL`.
+
+## What to know
+
+- There is one account. Five wrong passwords from an address block it for up to 15 minutes. Behind a proxy all devices share that count.
+- API keys are encrypted with a key that only your password unlocks. After a container restart everyone logs in again, and the keys stay locked until then.
+- The agent can run any command inside the container. It can read the projects and data folders, the API key of the model it is using, and other devices on your network. It cannot reach Docker or other folders on the server.
+- Work continues when you close the tab. A container restart stops running replies.
+- Previews run on a separate port and see only their own project. A page must be in a project folder. Development servers are not published.
+- Web search and the Browser tab are not available yet.

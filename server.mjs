@@ -22,7 +22,10 @@ const COMPACT_TIMEOUT=2*60*60*1000;
 
 const root=path.dirname(fileURLToPath(import.meta.url));
 const appVersion=JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8')).version;
-export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),vault,native,engineDir,requireBundled=false,autoStartUpdates=true,updateFetcher}={}) {
+export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),vault,native,engineDir,requireBundled=false,autoStartUpdates=true,updateFetcher,hosted}={}) {
+  // `hosted` (hosted.mjs) is set only for the browser version that other devices open.
+  if(hosted)vault=hosted.vault;
+  const workspaceDir=hosted?.workspaceDir||path.join(dataDir,'workspace');
   await fs.mkdir(dataDir,{recursive:true});
   const agentDir=path.join(dataDir,'agent'),sessionDir=path.join(dataDir,'sessions');
   await fs.mkdir(agentDir,{recursive:true});await fs.mkdir(sessionDir,{recursive:true});
@@ -152,7 +155,7 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
   }
   const terminals=createTerminals({emit:(chatId,event)=>broadcast(chatId,event)});
   const outputText=result=>Array.isArray(result?.content)?result.content.filter(c=>c.type==='text').map(c=>c.text).join(''):undefined;
-  const chatCwd=chat=>meta.projects.find(project=>project.id===chat.projectId)?.path||path.join(dataDir,'workspace');
+  const chatCwd=chat=>meta.projects.find(project=>project.id===chat.projectId)?.path||workspaceDir;
   // Closes the running turn's checkpoint and tells open windows to refresh Changes.
   const finishTurn=(chatId,rpc)=>{
     const turn=rpc.turn;if(!turn)return;rpc.turn=null;
@@ -176,7 +179,7 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     return estimate>0?{...stats,contextUsage:{...usage,estimatedTokens:estimate}}:stats;
   }
   const endpointStatuses=new Map(),endpointChecks=new Map();
-  const config=()=>({version:appVersion,refreshing:!!startupRefresh,instructions:meta.instructions||'',connected,connection,connections:meta.connections.map(c=>({...c,status:endpointStatuses.get(c.id)||{state:'saved'},hasSavedKey:!!secrets[credentialId(c)],hasSessionKey:!!sessionKeys[credentialId(c)]})),runningChats:[...runners].filter(([,r])=>r.busy).map(([id])=>id),connectionError,connectionNote,preferredModel:meta.preferredModels?.[credentialId(connection)]||null,hasSavedKey:!!secrets[credentialId(connection)],secureStorage:!!vault,models,projects:meta.projects,chats:meta.chats,binary:selectedBinary(),native:!!native,webAvailable:!!native?.webTools,browserAvailable:!!native?.browser,engine:engine?.status()||null,customEngine:!!meta.binary});
+  const config=()=>({version:appVersion,refreshing:!!startupRefresh,instructions:meta.instructions||'',connected,connection,connections:meta.connections.map(c=>({...c,status:endpointStatuses.get(c.id)||{state:'saved'},hasSavedKey:!!secrets[credentialId(c)],hasSessionKey:!!sessionKeys[credentialId(c)]})),runningChats:[...runners].filter(([,r])=>r.busy).map(([id])=>id),connectionError,connectionNote,preferredModel:meta.preferredModels?.[credentialId(connection)]||null,hasSavedKey:!!secrets[credentialId(connection)],secureStorage:!!vault,models,projects:meta.projects,chats:meta.chats,binary:selectedBinary(),native:!!native,hosted:hosted?.publicConfig(),webAvailable:!!native?.webTools,browserAvailable:!!native?.browser,engine:engine?.status()||null,customEngine:!!meta.binary});
   function rememberProfile(){if(!connection.id)return;const i=meta.connections.findIndex(c=>c.id===connection.id);const p={...connection,models};if(i<0)meta.connections.push(p);else meta.connections[i]=p;meta.connection=connection;if(connected)endpointStatuses.set(connection.id,{state:'connected',checkedAt:Date.now()});}
   async function checkEndpoint(profile){
     if(endpointChecks.has(profile.id))return endpointChecks.get(profile.id);
@@ -245,7 +248,7 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     if(starting.has(chat.id))return starting.get(chat.id);
     const promise=(async()=>{
       const project=meta.projects.find(p=>p.id===chat.projectId);
-      const cwd=chat._cwd||project?.path || path.join(dataDir,'workspace');await fs.mkdir(cwd,{recursive:true});
+      const cwd=chat._cwd||project?.path || workspaceDir;await fs.mkdir(cwd,{recursive:true});
       const extension=process.env.BOLT_APPROVAL_PATH || path.join(root,'approval.ts');
       const candidate=sessionKeys[credentialId(profile)]||'';
       // Each chat owns its registry and credential environment. Changing the picker
@@ -325,7 +328,8 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     })();starting.set(chat.id,promise);
     try{return await promise;}finally{starting.delete(chat.id);}
   }
-  app.use((req,res,next)=>{
+  if(hosted)app.use(hosted.guard);
+  else app.use((req,res,next)=>{
     if(req.headers.host && !/^127\.0\.0\.1:\d+$/.test(req.headers.host)) return res.status(403).end();
     if(req.headers.origin && req.headers.origin!==`http://${req.headers.host}`)return res.status(403).end();
     res.set('X-Content-Type-Options','nosniff');res.set('Referrer-Policy','no-referrer');res.set('Cross-Origin-Resource-Policy','same-origin');
@@ -389,6 +393,7 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     }
   }
   app.use('/api',(req,res,next)=>req.headers['x-bolt-token']===token?next():res.status(403).json({error:'Unauthorized'}));
+  hosted?.mount(app,{chatCwd,findChat:id=>meta.chats.find(c=>c.id===id)});
   app.use(express.json({limit:'20mb'}));
   app.post('/internal/chats/:id/delegate',async(req,res)=>{
     const chat=meta.chats.find(c=>c.id===req.params.id),rpc=runners.get(req.params.id);
@@ -498,10 +503,10 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     if(connection.id===profile.id){key='';models=[];connected=false;connection={...OPENAI_CONNECTION,autoConnect:false};meta.connection=connection;connectionError=null;}
     if(Object.keys(secrets).length)await vault?.set(JSON.stringify({version:2,keys:secrets}));else await vault?.clear();await save();});res.json(config());});
   app.post('/api/disconnect',async(_req,res)=>{await changeConnection(async()=>{const id=connection.id;if([...runners.values()].some(r=>r.boundConnection?.id===id&&r.busy))throw new Error('Stop this API’s running replies before disconnecting it.');if([...starting.keys()].some(chatId=>meta.chats.find(c=>c.id===chatId)?.connectionId===id))throw new Error('Wait for this API’s chat to finish opening.');for(const [chatId,rpc] of runners)if(rpc.boundConnection?.id===id){rpc.close();runners.delete(chatId);}key='';models=[];connected=false;connection={...connection,revision:(connection.revision||0)+1,autoConnect:false};meta.connection=connection;const profile=meta.connections.find(c=>c.id===id);if(profile){profile.revision=connection.revision;profile.autoConnect=false;}delete secrets[credentialId(connection)];delete sessionKeys[credentialId(connection)];endpointStatuses.delete(id);await save();if(Object.keys(secrets).length)await vault?.set(JSON.stringify({version:2,keys:secrets}));else await vault?.clear();});res.json(config());});
-  app.post('/api/binary',async(req,res)=>{if(engine?.state.installing||starting.size||[...runners.values()].some(r=>r.busy))throw new Error('Wait until the engine is idle before changing it.');meta.binary=String(req.body.path||'');for(const rpc of runners.values())rpc.close();runners.clear();await save();res.json(config());});
+  app.post('/api/binary',async(req,res)=>{if(hosted)throw new Error('The engine is part of the server image and cannot be changed here.');if(engine?.state.installing||starting.size||[...runners.values()].some(r=>r.busy))throw new Error('Wait until the engine is idle before changing it.');meta.binary=String(req.body.path||'');for(const rpc of runners.values())rpc.close();runners.clear();await save();res.json(config());});
   app.post('/api/pick-folder',async(_req,res)=>{if(!native)throw new Error('Folder picker is available in the desktop app. Enter a folder path in the browser.');res.json({path:await native.pickFolder()});});
   app.post('/api/projects',async(req,res)=>{
-    const folder=path.resolve(req.body.path||path.join(dataDir,'workspace'));
+    const folder=hosted?await hosted.projectPath(req.body.path||workspaceDir):path.resolve(req.body.path||workspaceDir);
     if(!(await fs.stat(folder)).isDirectory())throw new Error('Choose an existing project folder.');
     const project={id:randomUUID(),name:String(req.body.name||path.basename(folder)).slice(0,80),path:folder};
     meta.projects.push(project);await save();res.json(project);
@@ -819,7 +824,7 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
   }
   async function localFile(chat,file){
     if(typeof file!=='string'||!file||file.includes('\0'))return null;
-    const cwd=meta.projects.find(project=>project.id===chat.projectId)?.path||path.join(dataDir,'workspace');
+    const cwd=chatCwd(chat);
     const fullPath=path.resolve(cwd,file);
     const local=value=>process.platform!=='win32'||/^[a-z]:\\[^:]*$/i.test(value);
     if(!local(fullPath))return null;
@@ -854,6 +859,11 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
   });
   http.on('upgrade',(req,socket,head)=>{
     const u=new URL(req.url,'http://127.0.0.1');
+    if(hosted){
+      const session=u.searchParams.get('token')===token&&hosted.allowUpgrade(req);
+      if(!session){socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');return;}
+      wss.handleUpgrade(req,socket,head,ws=>{hosted.track(ws,session);wss.emit('connection',ws,req);});return;
+    }
     if(u.searchParams.get('token')!==token||!/^127\.0\.0\.1:\d+$/.test(req.headers.host||'')||(req.headers.origin&&req.headers.origin!==`http://${req.headers.host}`)){socket.destroy();return;}
     wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));
   });
@@ -930,11 +940,12 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
   app.use('/vendor',express.static(path.join(root,'node_modules')));
   app.use(express.static(path.join(root,'public')));
   app.use((error,_req,res,_next)=>res.status(400).json({error:error.message}));
-  await new Promise(resolve=>http.listen(port,'127.0.0.1',resolve));
+  await new Promise(resolve=>http.listen(port,hosted?.listen||'127.0.0.1',resolve));
   const address=`http://127.0.0.1:${http.address().port}`;
   // Start with the models saved last time so the window opens at once, then check
   // the API in the background. A slow or busy model server no longer delays startup.
-  if(connection.autoConnect!==false&&(key||connection.provider==='local')){
+  function refreshAtStartup(){
+    if(connection.autoConnect===false||!(key||connection.provider==='local'))return;
     const saved=meta.connections.find(c=>c.id===connection.id);
     if(saved?.models?.length){models=saved.models;connected=true;}
     const target={id:connection.id,revision:connection.revision};
@@ -950,10 +961,24 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
       }finally{startupRefresh=null;}
     })();
   }
+  // In hosted mode the saved API keys unlock with the first login after a start.
+  if(hosted)hosted.auth.onUnlock(async()=>{
+    const unlocked=await vault.get();
+    if(unlocked)secrets=JSON.parse(unlocked).keys||{};
+    Object.assign(sessionKeys,secrets);key=secrets[credentialId(connection)]||'';
+    refreshAtStartup();
+  });
+  else refreshAtStartup();
   if(autoStartUpdates)engine?.start();
-  return {url:address,token,close:()=>{engine?.close();terminals.closeAll();for(const rpc of runners.values())rpc.close();for(const ws of wss.clients)ws.close();http.close();}};
+  return {url:address,token,sockets:()=>[...wss.clients],close:()=>{engine?.close();if(hosted){hosted.close();http.closeAllConnections();}terminals.closeAll();for(const rpc of runners.values())rpc.close();for(const ws of wss.clients)ws.close();http.close();}};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  const server=await startServer({port:Number(process.env.PORT)||4317,dataDir:process.env.BOLT_DATA_DIR});console.log(`JoltDesk is ready: ${server.url}`);
-  process.on('SIGINT',()=>{server.close();process.exit();});
+  let hosted;
+  if(process.env.JOLT_HOSTED==='1'){
+    const {createHosted,hostedSettings}=await import('./hosted.mjs');
+    try{hosted=await createHosted(hostedSettings(process.env));}
+    catch(error){console.error('JoltDesk Web did not start: '+error.message);process.exit(1);}
+  }
+  const server=await startServer({port:Number(process.env.PORT)||4317,dataDir:process.env.BOLT_DATA_DIR,hosted});console.log(`JoltDesk is ready: ${server.url}`);
+  for(const signal of hosted?['SIGINT','SIGTERM']:['SIGINT'])process.on(signal,()=>{server.close();process.exit();});
 }

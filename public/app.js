@@ -15,7 +15,7 @@ let lastDeltaAt=0, config, current, projectId=null, ws, files=[], messages=[], s
 const toolNodes=new Map();
 const chatStates=new Map();
 let promptTotal=0,workerProgress={},compaction=null;
-let changesPanel=null,gitPanel=null,instructionsPanel=null,terminalPanel=null,skillsPanel=null,mcpPanel=null;
+let changesPanel=null,gitPanel=null,instructionsPanel=null,terminalPanel=null,skillsPanel=null,mcpPanel=null,hosted=null;
 function saveCurrentState(){if(!current)return;const s=chatStates.get(current.id);if(!s)return;Object.assign(s,{chat:current,messages,streaming,running,started,chars,usage,stats,finalSeconds,ws,files,workerProgress,compaction,draft:$('#prompt').value,followChat,stage:$('#activity-text').textContent,approval});}
 function parkActivity(){const activity=$('#activity');if(activity)$('#activity-parking').append(activity);}
 function mountActivity(message){
@@ -29,6 +29,7 @@ let projectExpansion={};try{projectExpansion=JSON.parse(localStorage.getItem('bo
 const saveProjectExpansion=()=>{try{localStorage.setItem('bolt-project-expansion',JSON.stringify(projectExpansion));}catch{}};
 async function api(url,data,method=data?'POST':'GET'){
   const r=await fetch('/api'+url,{method,headers:{'Content-Type':'application/json','X-Bolt-Token':window.BOLT_TOKEN},body:data?JSON.stringify(data):undefined});
+  if(r.status===401&&hosted)location.replace('/login');
   const result=await r.json();if(!r.ok)throw new Error(result.error||'Request failed');return result;
 }
 function toast(text){$('#toast').textContent=text;$('#toast').classList.remove('hidden');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.add('hidden'),6500);}
@@ -87,8 +88,8 @@ function renderModels(){
   $('.private-label').textContent='';
   $('#welcome-connect').innerHTML='Connect a model API to get started <span>→</span>';
   $('#welcome-connect').classList.toggle('hidden',config.connected);$('#binary').value=config.customEngine||!config.engine?config.binary||'':'';
-  $('#remember-label').classList.toggle('hidden',!config.secureStorage);$('#storage-note').textContent=config.secureStorage?'Saved keys are encrypted with your operating system key store.':'Session only: your key stays in server memory and is never saved to browser storage.';
-  $('#browse').classList.toggle('hidden',!config.native);
+  $('#remember-label').classList.toggle('hidden',!config.secureStorage);$('#storage-note').textContent=config.hosted?'Saved keys are encrypted on the server. They unlock when you log in.':config.secureStorage?'Saved keys are encrypted with your operating system key store.':'Session only: your key stays in server memory and is never saved to browser storage.';
+  $('#browse').classList.toggle('hidden',!config.native&&!config.hosted);
   $('#web-tools-label').classList.toggle('hidden',!config.webAvailable);
   renderEngine(config.engine);
   renderConnection();
@@ -464,6 +465,7 @@ setInterval(()=>{if(!running||!streaming||!lastDeltaAt)return;const quiet=(perfo
 setInterval(()=>{if(running)updateMetrics();},200);
 async function newChat(targetProjectId=projectId){try{saveCurrentState();const chat=await api('/chats',{projectId:targetProjectId,model:$('#model').value,webEnabled:!current&&$('#web-tools').checked});config.chats.unshift(chat);await openChat(chat);}catch(e){toast(e.message);}}
 async function openChat(chat){
+  hosted?.opened(chat);
   saveCurrentState();const seq=++generation;current=chat;projectId=chat.projectId||null;if(projectId){projectExpansion[projectId]=true;saveProjectExpansion();}messages=[];streaming=null;stats={};workerProgress={};compaction=null;running=false;ws=null;approval=null;$('#approval-dialog').close();$('#prompt').value='';files=[];renderFiles();renderSidebar();renderChat();setRunning(false,false);
   try{
     // A chat still opens when its API is offline, so it can be read or moved to a working API.
@@ -474,7 +476,7 @@ async function openChat(chat){
     const socket=new WebSocket(`${location.origin.replace('http','ws')}/stream?chat=${chat.id}&token=${encodeURIComponent(window.BOLT_TOKEN)}`);s.ws=socket;ws=socket;
     socket.onmessage=message=>{const e=JSON.parse(message.data);if(s.loading){s.queue.push(e);return;}deliverChatEvent(s,e);};
     socket.onopen=()=>{socket.send(JSON.stringify({type:'levels'}));if(current?.id===chat.id&&!s.loading)$('#status').textContent='Pi-Bolt connected';};
-    socket.onclose=()=>{s.running=false;if(current?.id===chat.id){setRunning(false);$('#status').textContent='Connection closed · reopen chat to reconnect';}renderSidebar();};
+    socket.onclose=()=>{s.running=false;if(current?.id===chat.id){setRunning(false);$('#status').textContent='Connection closed · reopen chat to reconnect';}renderSidebar();if(hosted&&current?.id===chat.id&&chatStates.get(chat.id)===s)hosted.disconnected();};
     await new Promise((resolve,reject)=>{if(socket.readyState===1)resolve();else{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',()=>reject(new Error('Could not connect to this chat.')),{once:true});}});
     const history=await api(`/chats/${chat.id}/history`);s.messages=history.messages.map(m=>({...m,replyMetrics:history.replyMetrics?.[m.timestamp]}));s.stats=history.stats;s.workerProgress=history.workerProgress||{};if(history.stats?.contextUsage?.tokens===null)for(const m of s.messages)m.beforeCompaction=true;s.compaction=history.compaction?{...history.compaction,at:s.messages.length,startedAt:performance.now()-history.compaction.elapsedMs}:null;s.running=!!(history.busy||history.state?.isStreaming);s.approval=history.approval;
     if(history.live){s.streaming={...history.live,startedAt:performance.now()-history.live.elapsedMs,turnStartedAt:performance.now()-(history.live.turnElapsedMs??history.live.elapsedMs),thinkingTickAt:performance.now()};if(history.live.firstDeltaMs!=null)s.streaming.generationStartedAt=s.streaming.startedAt+history.live.firstDeltaMs;const i=s.messages.findIndex(m=>m.role==='assistant'&&m.timestamp===s.streaming.timestamp);if(i>=0)s.messages[i]=s.streaming;else s.messages.push(s.streaming);s.stage=s.streaming.isThinking?'Thinking…':'Writing a response…';}
@@ -483,6 +485,16 @@ async function openChat(chat){
     if(seq===generation){restoreChatState(s);if(s.offline)showOffline(s.offline);}
   }catch(e){toast(e.message);$('#status').textContent='Engine needs attention';}
 }
+// Hosted mode: loads the open chat again after a lost connection and keeps the unsent message.
+async function reopenChat(force=false){
+  if(!current||(ws?.readyState===1&&!force))return;
+  const chat=config.chats.find(c=>c.id===current.id);if(!chat)return;
+  const draft=$('#prompt').value,kept=files;
+  chatStates.delete(chat.id);ws?.close();await openChat(chat);
+  if(current?.id!==chat.id)return;
+  if(!$('#prompt').value)$('#prompt').value=draft;if(!files.length){files=kept;renderFiles();}
+  if(ws?.readyState!==1)throw new Error('Not connected yet.');
+}
 function showOffline(info){
   if(info.kind==='api'){toast(`${info.api} is not reachable. You can read this chat. Pick a model from a working API to continue.`);$('#status').textContent=`${info.api} offline`;}
   else if(info.kind==='removed'){toast('This chat’s API was removed. You can read this chat. Pick a model to continue.');$('#status').textContent='API removed';}
@@ -490,6 +502,11 @@ function showOffline(info){
 }
 function restoreChatState(s){promptTotal=0;compaction=s.compaction||null;workerProgress=s.workerProgress||{};current=s.chat;renderWorkerButton();messages=s.messages;streaming=s.streaming;running=s.running;started=s.started;chars=s.chars;usage=s.usage;stats=s.stats;finalSeconds=s.finalSeconds;ws=s.ws;files=s.files;followChat=s.followChat;approval=s.approval;$('#prompt').value=s.draft||'';$('#activity-text').textContent=s.stage;renderFiles();renderSidebar();renderChat();setRunning(s.running);$('#activity-text').textContent=s.stage;$('#status').textContent=s.running?(s.stage?.startsWith('Thinking')?'Generating':s.stage):'Pi-Bolt connected';if(approval)showApproval(approval);scrollBottom();document.body.classList.remove('sidebar-open');}
 function deliverChatEvent(s,e){
+  // Show a message that was sent to this chat from another device.
+  if(hosted&&e.type==='message_end'&&e.message?.role==='user'){
+    if(s.sentHere)s.sentHere=false;
+    else{s.messages.push(e.message);if(current?.id===s.chat.id){$('#welcome').classList.add('hidden');$('#messages').append(messageNode(e.message));scrollBottom();}}
+  }
   if(e.type==='config_changed'){api('/config').then(next=>{config=next;renderModels();updateMetrics();}).catch(()=>{});return;}
   if(e.type==='chat_updated'){const c=config.chats.find(c=>c.id===s.chat.id);if(c)Object.assign(c,e.chat);}
   if(current?.id===s.chat.id){trackTool(s,e);onEvent(e);saveCurrentState();if(['checkpoints_changed','agent_start','agent_settled'].includes(e.type))changesPanel?.refresh();if(['agent_start','agent_settled'].includes(e.type))gitPanel?.refresh();if(e.type==='terminal')terminalPanel?.event(e);if(['tool_execution_start','tool_execution_end','message_end','agent_settled'].includes(e.type))renderInspector();}
@@ -613,7 +630,7 @@ async function send(direct){
     await patchChat({model:$('#model').value,thinking:$('#thinking').value,webEnabled:$('#web-tools').checked});
     const attached=own?[...files]:[];const display=text+(attached.length?'\n\n'+attached.map(f=>'📎 '+f.name).join('\n'):'');
     const m={role:'user',promptText:text,hasAttachments:!!attached.length,content:[{type:'text',text:display}]};messages.push(m);$('#welcome').classList.add('hidden');$('#messages').append(messageNode(m));
-    if(own){$('#prompt').value='';files=[];renderFiles();}followChat=true;setRunning(true);ws.send(JSON.stringify({type:'prompt',message:text,files:attached}));scrollBottom();
+    if(own){$('#prompt').value='';files=[];renderFiles();}followChat=true;setRunning(true);const sent=chatStates.get(current.id);if(sent)sent.sentHere=true;ws.send(JSON.stringify({type:'prompt',message:text,files:attached}));scrollBottom();
   }catch(e){toast(e.message);}
 }
 async function patchChat(data){if(!current)return;const chat=current,updated=await api(`/chats/${chat.id}`,data,'PATCH');Object.assign(chat,updated);const listed=config.chats.find(c=>c.id===chat.id);if(listed)Object.assign(listed,updated);}
@@ -822,7 +839,8 @@ function renderInspector(){
   $('#inspector-files').innerHTML=info.files.map(f=>{
     const name=`${f.action==='edited'?'✎':'▤'} ${esc(f.path.split(/[\\/]/).at(-1))}`;
     const label=config?.native&&f.status==='done'?`<button type="button" class="inspector-file-name" title="${esc(f.path)}" aria-haspopup="menu">${name}</button>`:`<span title="${esc(f.path)}">${name}</span>`;
-    return `<div class="inspector-file" data-file-path="${esc(f.path)}">${label}<small>${f.action==='edited'?'Edited':'Read'} · ${esc(f.status)}</small><time hidden></time></div>`;
+    const links=hosted&&f.status==='done'&&current?hosted.fileLinks(current.id,f.path):'';
+    return `<div class="inspector-file" data-file-path="${esc(f.path)}">${label}${links}<small>${f.action==='edited'?'Edited':'Read'} · ${esc(f.status)}</small><time hidden></time></div>`;
   }).join('')||'<p class="inspector-empty">No file activity in this chat.</p>';
   $('#inspector-sources').innerHTML=info.sources.map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}<small>${esc(new URL(s.url).hostname)}</small></a>`).join('')||'<p class="inspector-empty">Source links from replies appear here.</p>';
   paintFileDates(state);
@@ -915,7 +933,12 @@ document.addEventListener('click',e=>{
   e.preventDefault();browser.open(link.href);
 });
 // Startup buttons stay disabled until their handlers are attached and the workspace has loaded.
-try{config=await api('/config');renderSidebar();renderChat();updateMetrics();}catch(e){toast(e.message);}
+try{
+  config=await api('/config');
+  if(config.hosted){const {initHosted}=await import('./hosted.mjs');hosted=initHosted({api,toast,getConfig:()=>config,setConfig:value=>{config=value;},currentChat:()=>current,reopen:reopenChat,confirmAction,renderSidebar});}
+  renderSidebar();renderChat();updateMetrics();
+  const first=hosted?.startChat();if(first)openChat(first);
+}catch(e){toast(e.message);}
 finally{
   // The server checks the API in the background after startup. Refresh once it finishes.
   const followStartup=async()=>{if(!config?.refreshing)return;try{const next=await api('/config');const busy=current&&running;config={...next,refreshing:next.refreshing};if(!busy){renderSidebar();renderModels();updateMetrics();}if(next.refreshing)setTimeout(followStartup,1000);}catch{}};

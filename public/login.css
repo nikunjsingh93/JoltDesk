@@ -1,0 +1,8 @@
+:root{color-scheme:dark;font-family:Inter,"Segoe UI",system-ui,sans-serif;font-size:15px}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:#191a1b;color:#ececea;padding:20px}
+main{width:100%;max-width:330px;text-align:center}h1{font-size:22px;font-weight:600;margin:12px 0 24px}
+form{display:grid;gap:14px;text-align:left}label{display:grid;gap:6px;font-size:13px;color:#a5a9ad}
+input{font:inherit;font-size:16px;color:#ececea;background:#222426;border:1px solid #3a3d40;border-radius:9px;padding:11px 12px;width:100%}
+input:focus-visible,button:focus-visible{outline:2px solid #d4e4b5;outline-offset:1px}
+button{font:inherit;font-weight:600;border:0;border-radius:9px;padding:12px;background:#d4e4b5;color:#25311a;cursor:pointer;margin-top:4px}button:disabled{opacity:.6;cursor:default}
+#message{min-height:20px;margin:0;font-size:13px;color:#f0a8a0}

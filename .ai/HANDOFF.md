@@ -1,6 +1,14 @@
 # JoltDesk development handoff
 
-Updated December 16, 2026.
+Updated December 19, 2026.
+
+## JoltDesk Web, step 1 (December 19, 2026)
+
+Branch `joltdesk-web`, not released. Adds a hosted mode, off by default: login, encrypted API keys, server folder picker, upload, download and zip, isolated previews, reconnect, phone layout, web app manifest, Docker image and compose file. New files: `hosted.mjs`, `hosted-auth.mjs`, `set-login.mjs`, `public/hosted.mjs`, `public/hosted.css`, `public/login.*`, `public/manifest.webmanifest`, `Dockerfile`, `compose.yaml`, `docs/WEB.md`, and two tests. Changed: `server.mjs`, `public/app.js`, `bundle-engine.mjs`, `engine-updater.mjs`. New dependency: `yazl`.
+
+Verification: `npm test` passed 82 with one existing skip, including the new `hosted.test.mjs`. `hosted-ui-check` passed in Edge with the real engine. 12 desktop UI checks passed; `chat-refinements-check` still fails as before. On a Linux x64 Docker host, a container with the compose limits ran a file write with the Linux engine and a fixture model, live viewing, a second phone-sized session, undo, and the terminal; it used about 110 MB when idle.
+
+Not tested: a live model, a real phone, HTTPS through Nginx Proxy Manager, installing as an app, and a packaged desktop build with these changes. Next: user test, then step 2 (live server browser with the same `browser_*` tools, and web search, which needs a replacement for the Electron page parser). Step 3 (Android SDK) needs the user's go-ahead.
 
 ## Notice and Continue when a reply ends without an answer (December 16, 2026)
 

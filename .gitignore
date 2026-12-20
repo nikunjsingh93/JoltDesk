@@ -13,3 +13,8 @@ workspace.json
 diagnostics*.jsonl
 release-build/
 release-dist/
+
+.env
+!.env.example
+/data/
+/projects/

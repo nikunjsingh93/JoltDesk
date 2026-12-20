@@ -56,6 +56,7 @@ async function response(url,fetcher,timeout=20000){
   return r;
 }
 export async function getLatest(fetcher=fetch){return (await response(API,fetcher)).json();}
+export async function getRelease(tag,fetcher=fetch){if(!TAG.test(tag))throw new Error('Expected a Pi-Bolt tag such as bolt-v1.2.1.');return (await response(API.replace(/latest$/,'tags/'+tag),fetcher)).json();}
 async function smallAsset(url,fetcher){const r=await response(url,fetcher);const data=Buffer.from(await r.arrayBuffer());if(data.length>1024*1024)throw new Error('Release verification file is too large.');return data;}
 async function findExecutable(dir,platform){
   const name=platform==='win32'?'pi-bolt.exe':'pi';

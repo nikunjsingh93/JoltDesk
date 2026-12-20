@@ -323,3 +323,7 @@ Set `BOLT_TEST_BASE_URL` to a test server and run `node test/live-api-check.mjs`
 ## License
 
 The desktop app is [MIT licensed](LICENSE). The bundled engine is [Pi-Bolt](https://github.com/opensec-git/Pi-Bolt). The distribution keeps the engine’s own license files and third-party notices with its resources. The [Pi-Bolt 1.1.4 notices](licenses/pi-bolt/THIRD_PARTY_NOTICES.md) are also included here, with their corresponding files in the [upstream release source](https://github.com/opensec-git/Pi-Bolt/tree/bolt-v1.1.4). The generated syntax-highlighter bundle is distributed with [Highlight.js’s license](licenses/highlight.js.txt).
+
+## JoltDesk Web
+
+You can also run JoltDesk in Docker on your own server and open it in a browser on a home network or VPN, with a login. See [docs/WEB.md](docs/WEB.md).
