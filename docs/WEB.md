@@ -23,4 +23,13 @@ Over plain HTTP the password crosses your network unencrypted, and Android brows
 - The agent can run any command inside the container. It can read the projects and data folders, the API key of the model it is using, and other devices on your network. It cannot reach Docker or other folders on the server.
 - Work continues when you close the tab. A container restart stops running replies.
 - Previews run on a separate port and see only their own project. A page must be in a project folder. Development servers are not published.
-- Web search and the Browser tab are not available yet.
+
+## Browser tab and web search
+
+The Browser tab shows a Chromium that runs in the container. Its picture is streamed to your device, and your mouse, touch and keyboard go back to it. On a phone, use the ⌨ button to type. The agent uses the same browser, with the same tools and approvals as in the desktop app. After it builds a web page or game, it is told to open the page, check the console and a screenshot, and try the controls.
+
+- Pages load from the server, so `localhost` in the Browser tab is the container. This is how to open a development server that the agent started.
+- All devices share the same tabs. The page takes the size of the device that opened the tab last.
+- Chromium starts when it is first needed and stops after 15 minutes without use. There is no graphics card, so 3D pages are slow. There is no sound, and it does not download files.
+- Sites you sign in to stay signed in, in `data/browser-profile`. The agent can use those sign-ins, so do not sign in to accounts that matter.
+- Chromium runs pages in its own sandbox. Docker normally blocks what that needs, so `compose.yaml` uses `seccomp.json`: close to Docker's rules, plus `clone`, `unshare` and `chroot`. Keep the file next to `compose.yaml`.

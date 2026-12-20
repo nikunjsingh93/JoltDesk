@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import extractZip from 'extract-zip';
 import yazl from 'yazl';
 import { createAuth } from './hosted-auth.mjs';
+import { createHostedBrowser, findChromium } from './hosted-browser.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url)),publicDir=path.join(root,'public');
 // Needed before logging in. Everything else is refused without a session.
@@ -26,15 +27,17 @@ export function hostedSettings(env){
   if(!hosts.length)throw new Error('Set JOLT_HOSTS to the addresses you open JoltDesk Web with, for example "192.168.1.10,jolt.example.com".');
   const previewUrl=env.JOLT_PREVIEW_URL?new URL(env.JOLT_PREVIEW_URL).origin:'';
   return {listen:env.JOLT_LISTEN||'127.0.0.1',hosts,previewPort:Number(env.JOLT_PREVIEW_PORT)||4318,previewUrl,
-    projectsDir:env.JOLT_PROJECTS_DIR,dataDir:env.BOLT_DATA_DIR};
+    projectsDir:env.JOLT_PROJECTS_DIR,dataDir:env.BOLT_DATA_DIR,chromium:findChromium(env)};
 }
 
-export async function createHosted({listen='127.0.0.1',hosts,previewPort=0,previewUrl='',projectsDir,dataDir,authOptions={}}){
+export async function createHosted({listen='127.0.0.1',hosts,previewPort=0,previewUrl='',projectsDir,dataDir,authOptions={},chromium=null,browserOptions={}}){
   if(!dataDir||!projectsDir)throw new Error('Set BOLT_DATA_DIR and JOLT_PROJECTS_DIR.');
   const auth=await createAuth({dataDir,...authOptions});
   await fs.mkdir(projectsDir,{recursive:true});
   const projects=await fs.realpath(projectsDir);
   const linkKey=randomBytes(24).toString('base64url'),previews=new Map();
+  // Without Chromium there is no Browser tab and no web search.
+  const browser=chromium?createHostedBrowser({executable:chromium,profile:path.join(dataDir,'browser-profile'),...browserOptions}):undefined;
   const allowedHost=host=>{
     host=String(host||'').toLowerCase();
     if(!/^(\[[\da-f:]+\]|[\w.-]+)(:\d+)?$/.test(host))return false;
@@ -125,7 +128,7 @@ export async function createHosted({listen='127.0.0.1',hosts,previewPort=0,previ
       const page=await fs.readFile(path.join(publicDir,'index.html'),'utf8');
       res.type('html').send(page
         .replace('content="width=device-width,initial-scale=1"','content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"')
-        .replace('</head>','<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/joltdesk-icon.png"><meta name="theme-color" content="#131415"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="stylesheet" href="/hosted.css"></head>'));
+        .replace('</head>','<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/joltdesk-icon.png"><meta name="theme-color" content="#131415"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="stylesheet" href="/hosted.css">'+(browser?'<script type="module" src="/hosted-browser.mjs"></script>':'')+'</head>'));
     });
 
     const requested=async req=>{
@@ -248,7 +251,7 @@ export async function createHosted({listen='127.0.0.1',hosts,previewPort=0,previ
   },25000);beat.unref();
 
   return {
-    listen,projectsDir:projects,workspaceDir:path.join(projects,'workspace'),vault:auth.vault,auth,guard,mount,projectPath,
+    listen,projectsDir:projects,workspaceDir:path.join(projects,'workspace'),vault:auth.vault,browser,webTools:browser?.webTools,auth,guard,mount,projectPath,
     previewPort:previewServer.address().port,
     publicConfig:()=>({projectsDir:projects,linkKey}),
     allowUpgrade(req){
@@ -260,6 +263,6 @@ export async function createHosted({listen='127.0.0.1',hosts,previewPort=0,previ
       socket.on('pong',()=>{socket.joltAlive=true;});
       socket.on('close',()=>{found.session.sockets.delete(socket);sockets.delete(socket);});
     },
-    close(){clearInterval(beat);previewServer.close();previewServer.closeAllConnections();}
+    close(){clearInterval(beat);browser?.close();previewServer.close();previewServer.closeAllConnections();}
   };
 }

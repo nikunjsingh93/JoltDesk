@@ -12,6 +12,7 @@ JoltDesk is an independent desktop workspace for local and remote AI model APIs.
 | `server.mjs` and `rpc.mjs` | Loopback Express/WebSocket server and isolated Pi-Bolt RPC processes, one per chat |
 | `connections.mjs` | API normalization, model discovery, context estimates, and model-specific reasoning controls |
 | `approval.ts` | App-owned Pi-Bolt extension for permissions, web tool registration, and provider timing |
+| `hosted-browser.mjs`, `public/hosted-browser.mjs`, `browser-common.cjs`, `seccomp.json` | Hosted Browser tab: Chromium on the server, streamed to the device; code shared with `browser-pane.cjs`; container rules for Chromium's sandbox |
 | `web-tools.cjs` | Public web search and read-only HTML/text extraction |
 | `checkpoints.mjs`, `public/changes-panel.mjs`, `public/diff.mjs` | Per-request file checkpoints, restore, Myers line diff, and the Changes tab |
 | `git.mjs`, `public/git-panel.mjs` | Git status, HEAD and working-tree file contents, selective commit, push, and the Git tab |
@@ -127,4 +128,5 @@ Keep generated binaries, private diagnostics, profiles, and engine downloads out
 - Hosted security model: cookies ignore ports, so a preview page on the preview port does send the login cookie. It is refused by the Origin check, the API token, `Cross-Origin-Resource-Policy`, and, for plain links (`/hosted/download`, `/hosted/preview`), a link key. A page there can also plant cookies, so every value of the cookie name is tried. `/internal/` routes skip the login but need a loopback peer and the per-chat key.
 - Hosted API keys: scrypt gives a master value; HKDF derives a stored verifier and an unstored wrapping key for the random data key. The vault is locked until the first login after a start (`auth.onUnlock`). The agent runs as the same user as the server, so it can read the data folder and the key of its own model (`BOLT_LOCAL_API_KEY`), but not the other saved keys.
 - `BOLT_ENGINE_TAG` pins the engine version for `bundle-engine.mjs`. The Docker image uses the version that the desktop app ships; change both together.
+- Hosted browser: `hosted-browser.mjs` gives `browser-agent.cjs` a stand-in for Electron's `webContents`, so a new call there needs an equivalent in `contentsFor`. Still pages send no stream pictures, so `refresh` takes one after each change. Edge on Windows needs `--edge-skip-compat-layer-relaunch` to keep the DevTools pipe.
 - `test/hosted-ui-check.mjs` runs in Playwright's Chromium, or in an installed browser with `JOLT_CHECK_CHANNEL=msedge`.

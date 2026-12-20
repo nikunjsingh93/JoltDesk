@@ -61,6 +61,7 @@
       "web-tools.cjs",
       "browser-pane.cjs",
       "browser-agent.cjs",
+      "browser-common.cjs",
       "desktop-preload.cjs",
       "LICENSE",
       "licenses/highlight.js.txt",

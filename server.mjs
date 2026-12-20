@@ -25,6 +25,8 @@ const appVersion=JSON.parse(await fs.readFile(path.join(root,'package.json'),'ut
 export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),vault,native,engineDir,requireBundled=false,autoStartUpdates=true,updateFetcher,hosted}={}) {
   // `hosted` (hosted.mjs) is set only for the browser version that other devices open.
   if(hosted)vault=hosted.vault;
+  // Web search and the browser: Electron's in the desktop app, the server's Chromium in hosted mode.
+  const tools=hosted?{webTools:hosted.webTools,browser:hosted.browser}:native;
   const workspaceDir=hosted?.workspaceDir||path.join(dataDir,'workspace');
   await fs.mkdir(dataDir,{recursive:true});
   const agentDir=path.join(dataDir,'agent'),sessionDir=path.join(dataDir,'sessions');
@@ -179,7 +181,7 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     return estimate>0?{...stats,contextUsage:{...usage,estimatedTokens:estimate}}:stats;
   }
   const endpointStatuses=new Map(),endpointChecks=new Map();
-  const config=()=>({version:appVersion,refreshing:!!startupRefresh,instructions:meta.instructions||'',connected,connection,connections:meta.connections.map(c=>({...c,status:endpointStatuses.get(c.id)||{state:'saved'},hasSavedKey:!!secrets[credentialId(c)],hasSessionKey:!!sessionKeys[credentialId(c)]})),runningChats:[...runners].filter(([,r])=>r.busy).map(([id])=>id),connectionError,connectionNote,preferredModel:meta.preferredModels?.[credentialId(connection)]||null,hasSavedKey:!!secrets[credentialId(connection)],secureStorage:!!vault,models,projects:meta.projects,chats:meta.chats,binary:selectedBinary(),native:!!native,hosted:hosted?.publicConfig(),webAvailable:!!native?.webTools,browserAvailable:!!native?.browser,engine:engine?.status()||null,customEngine:!!meta.binary});
+  const config=()=>({version:appVersion,refreshing:!!startupRefresh,instructions:meta.instructions||'',connected,connection,connections:meta.connections.map(c=>({...c,status:endpointStatuses.get(c.id)||{state:'saved'},hasSavedKey:!!secrets[credentialId(c)],hasSessionKey:!!sessionKeys[credentialId(c)]})),runningChats:[...runners].filter(([,r])=>r.busy).map(([id])=>id),connectionError,connectionNote,preferredModel:meta.preferredModels?.[credentialId(connection)]||null,hasSavedKey:!!secrets[credentialId(connection)],secureStorage:!!vault,models,projects:meta.projects,chats:meta.chats,binary:selectedBinary(),native:!!native,hosted:hosted?.publicConfig(),webAvailable:!!tools?.webTools,browserAvailable:!!tools?.browser,engine:engine?.status()||null,customEngine:!!meta.binary});
   function rememberProfile(){if(!connection.id)return;const i=meta.connections.findIndex(c=>c.id===connection.id);const p={...connection,models};if(i<0)meta.connections.push(p);else meta.connections[i]=p;meta.connection=connection;if(connected)endpointStatuses.set(connection.id,{state:'connected',checkedAt:Date.now()});}
   async function checkEndpoint(profile){
     if(endpointChecks.has(profile.id))return endpointChecks.get(profile.id);
@@ -267,14 +269,14 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
         registry.providers={...registry.providers,[LOCAL_PROVIDER]:definition};
       }
       await fs.writeFile(path.join(isolatedAgentDir,'models.json'),JSON.stringify(registry));const personal=path.join(isolatedAgentDir,'AGENTS.md');if(String(meta.instructions||'').trim())await fs.writeFile(personal,meta.instructions);else await fs.rm(personal,{force:true});await fs.copyFile(path.join(agentDir,'settings.json'),path.join(isolatedAgentDir,'settings.json'));
-      const webAccess=!chat._worker&&native?.webTools?{url:`http://127.0.0.1:${http.address().port}/internal/chats/${chat.id}/web`,key:randomBytes(32).toString('hex'),browser:!!native.browser}:undefined;
+      const webAccess=!chat._worker&&tools?.webTools?{url:`http://127.0.0.1:${http.address().port}/internal/chats/${chat.id}/web`,key:randomBytes(32).toString('hex'),browser:!!tools.browser}:undefined;
       const activeWorkers=(chat.workerSlots||[]).map((slot,slotIndex)=>({...slot,slotIndex})).filter(slot=>slot.enabled!==false);
       const delegateAccess=!chat._worker&&activeWorkers.length?{url:`http://127.0.0.1:${http.address().port}/internal/chats/${chat.id}/delegate`,key:randomBytes(32).toString('hex'),workers:activeWorkers.map(slot=>({number:slot.slotIndex+1,model:slot.model,connection:meta.connections.find(c=>c.id===slot.connectionId)?.name||'Saved connection'}))}:undefined;
       const workerSessions=chat._worker?path.join(dataDir,'workers','sessions'):sessionDir;if(chat._worker)await fs.mkdir(workerSessions,{recursive:true});
       const mcp=chat._worker?{active:{},problems:[]}:engineServers(meta.mcpServers||[],chat.mcpServers||[],{safeCwd:mcpDir,chatCwd:cwd});
       if(Object.keys(mcp.active).length)await fs.mkdir(mcpDir,{recursive:true});
       for(const problem of mcp.problems)broadcast(chat.id,{type:'notice',message:problem});
-      const rpc=new Rpc({binary:selectedBinary(),cwd,agentDir:isolatedAgentDir,sessionDir:workerSessions,sessionId:chat.id,key:candidate,mode:chat.mode,extension,serverTimings:profile.provider==='local'&&profile.profile!=='generic',autoOutput:profile.provider==='local'&&profile.maxTokens==='auto'&&!usesDefaultOutputCap(profile),webAccess,skills:skillSet,stableTools:profile.provider==='local',declared:{mode:chat.declaredMode,web:chat.declaredWeb},delegateAccess,mcpServers:mcp.active});
+      const rpc=new Rpc({binary:selectedBinary(),cwd,agentDir:isolatedAgentDir,sessionDir:workerSessions,sessionId:chat.id,key:candidate,mode:chat.mode,extension,serverTimings:profile.provider==='local'&&profile.profile!=='generic',autoOutput:profile.provider==='local'&&profile.maxTokens==='auto'&&!usesDefaultOutputCap(profile),webAccess,skills:skillSet,stableTools:profile.provider==='local',declared:{mode:chat.declaredMode,web:chat.declaredWeb},delegateAccess,mcpServers:mcp.active,checkPages:!!hosted&&!!webAccess?.browser});
       rpc.skillKey=skillKey;rpc.mcpKey=mcpKey;rpc.workerKey=JSON.stringify(chat.workerSlots||[]);rpc.delegateKey=delegateAccess?.key;
       rpc.webKey=webAccess?.key;
       rpc.webPending=0;
@@ -421,8 +423,8 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     const chat=meta.chats.find(item=>item.id===req.params.id);
     const rpc=runners.get(req.params.id);
     const kind=String(req.body.kind||'');
-    const localBrowser=kind.startsWith('browser-')&&!!native?.browser&&chat?.mode!=='chat';
-    if(req.headers.origin||!native?.webTools||(!chat?.webEnabled&&!localBrowser)||!rpc?.busy||!rpc.webKey||req.headers['x-bolt-web-key']!==rpc.webKey){
+    const localBrowser=kind.startsWith('browser-')&&!!tools?.browser&&chat?.mode!=='chat';
+    if(req.headers.origin||!tools?.webTools||(!chat?.webEnabled&&!localBrowser)||!rpc?.busy||!rpc.webKey||req.headers['x-bolt-web-key']!==rpc.webKey){
       return res.status(403).json({error:'Web access is disabled for this chat.'});
     }
     if(rpc.webPending>=4)return res.status(429).json({error:'Wait for the other web requests to finish.'});
@@ -433,8 +435,8 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
       const kind=String(req.body.kind||'');
       const signal=AbortSignal.any([cancel.signal,AbortSignal.timeout(kind.startsWith('browser-')?45000:15000)]);
       const result=kind.startsWith('browser-')
-        ?await (native.browser?native.browser.agent(kind,req.body.input||{},signal,{allowFiles:chat.mode!=='chat',allowWeb:chat.webEnabled===true}):Promise.reject(new Error('The JoltDesk browser is available in the desktop app.')))
-        :await native.webTools(kind,req.body.input||{},signal);
+        ?await (tools.browser?tools.browser.agent(kind,req.body.input||{},signal,{allowFiles:chat.mode!=='chat',allowWeb:chat.webEnabled===true}):Promise.reject(new Error('The JoltDesk browser is available in the desktop app.')))
+        :await tools.webTools(kind,req.body.input||{},signal);
       if(!res.destroyed)res.json(result);
     }finally{rpc.webPending--;}
   });
@@ -511,7 +513,7 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     const project={id:randomUUID(),name:String(req.body.name||path.basename(folder)).slice(0,80),path:folder};
     meta.projects.push(project);await save();res.json(project);
   });
-  app.post('/api/chats',async(req,res)=>{const preferred=req.body.model||meta.preferredModels?.[credentialId(connection)];const chat={id:randomUUID(),title:'New conversation',projectId:req.body.projectId||null,mode:'chat',webEnabled:!!native?.webTools&&req.body.webEnabled===true,connectionId:connection.id,model:models.find(m=>m.id===preferred)?.id||models[0]?.id,createdAt:Date.now()};meta.chats.unshift(chat);await save();res.json(chat);});
+  app.post('/api/chats',async(req,res)=>{const preferred=req.body.model||meta.preferredModels?.[credentialId(connection)];const chat={id:randomUUID(),title:'New conversation',projectId:req.body.projectId||null,mode:'chat',webEnabled:!!tools?.webTools&&req.body.webEnabled===true,connectionId:connection.id,model:models.find(m=>m.id===preferred)?.id||models[0]?.id,createdAt:Date.now()};meta.chats.unshift(chat);await save();res.json(chat);});
   app.patch('/api/chats/:id',async(req,res)=>{
     const chat=meta.chats.find(c=>c.id===req.params.id);if(!chat)return res.status(404).json({error:'Chat not found'});
     const rpc=starting.has(chat.id)?await starting.get(chat.id):runners.get(chat.id);if(rpc?.busy&&Object.keys(req.body).some(k=>!['mode','title'].includes(k)))throw new Error('Stop the active response before changing model or thinking settings.');
@@ -533,7 +535,7 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
       for(const slot of req.body.workerSlots){if(slot?.enabled!==undefined&&typeof slot.enabled!=='boolean')throw new Error('Worker enabled state must be true or false.');const profile=slot&&typeof slot==='object'?meta.connections.find(c=>c.id===slot.connectionId):null;if(!profile?.models?.some(m=>m.id===slot.model))throw new Error('Choose a saved connection and model for each worker.');}
       chat.workerSlots=req.body.workerSlots.map(slot=>({connectionId:slot.connectionId,model:slot.model,enabled:slot.enabled!==false}));
     }
-    if(req.body.webEnabled!==undefined)chat.webEnabled=!!native?.webTools&&req.body.webEnabled===true;
+    if(req.body.webEnabled!==undefined)chat.webEnabled=!!tools?.webTools&&req.body.webEnabled===true;
     if(req.body.mcpServers!==undefined){
       if(!Array.isArray(req.body.mcpServers)||req.body.mcpServers.some(name=>!(meta.mcpServers||[]).some(s=>s.name===name)))throw new Error('Choose MCP servers that are set up in Settings.');
       chat.mcpServers=[...new Set(req.body.mcpServers)].sort();
@@ -862,7 +864,7 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     if(hosted){
       const session=u.searchParams.get('token')===token&&hosted.allowUpgrade(req);
       if(!session){socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');return;}
-      wss.handleUpgrade(req,socket,head,ws=>{hosted.track(ws,session);wss.emit('connection',ws,req);});return;
+      wss.handleUpgrade(req,socket,head,ws=>{hosted.track(ws,session);if(u.pathname==='/browser'&&hosted.browser)hosted.browser.connect(ws);else wss.emit('connection',ws,req);});return;
     }
     if(u.searchParams.get('token')!==token||!/^127\.0\.0\.1:\d+$/.test(req.headers.host||'')||(req.headers.origin&&req.headers.origin!==`http://${req.headers.host}`)){socket.destroy();return;}
     wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));

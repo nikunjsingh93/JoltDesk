@@ -128,6 +128,10 @@ function createWebTools(BrowserWindow){
       return await contents.executeJavaScript('('+parsePage.toString()+')('+JSON.stringify(page.html)+','+JSON.stringify(page.url)+','+Boolean(search)+')');
     }finally{window.destroy();}
   }
+  return webToolsWith(parse);
+}
+// `parse` runs parsePage in a blank page that cannot load anything.
+function webToolsWith(parse){
   return async(kind,input,signal)=>{
     if(kind==='search'){
       const query=typeof input.query==='string'?input.query.trim():'';
@@ -147,4 +151,4 @@ function createWebTools(BrowserWindow){
     throw new Error('Unknown web tool.');
   };
 }
-module.exports={createWebTools,assertPublicAddress};
+module.exports={createWebTools,webToolsWith,parsePage,assertPublicAddress};

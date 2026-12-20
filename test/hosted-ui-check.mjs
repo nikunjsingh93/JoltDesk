@@ -5,6 +5,8 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHosted } from '../hosted.mjs';
 import { writeLogin } from '../hosted-auth.mjs';
+import { findChromium } from '../hosted-browser.mjs';
+import { createServer } from 'node:http';
 import { startServer } from '../server.mjs';
 import { mockProvider, testModel } from './mock-provider.mjs';
 const dir=path.resolve('work/hosted-ui-'+Date.now()),dataDir=path.join(dir,'data'),shots=path.resolve('work/screenshots');
@@ -14,7 +16,7 @@ await fs.writeFile(path.join(dataDir,'agent','models.json'),JSON.stringify({prov
 const originalFetch=globalThis.fetch;
 globalThis.fetch=(url,opts)=>String(url)==='https://api.openai.com/v1/models'?Promise.resolve(new Response(JSON.stringify({data:[{id:'bolt-test'}]}),{headers:{'Content-Type':'application/json'}})):originalFetch(url,opts);
 await writeLogin(dataDir,{username:'tester',password:'fixture password'});
-const start=async()=>{const hosted=await createHosted({hosts:['127.0.0.1'],projectsDir:path.join(dir,'projects'),dataDir});return startServer({port:Number(start.port)||0,dataDir,hosted,autoStartUpdates:false});};
+const start=async()=>{const hosted=await createHosted({hosts:['127.0.0.1'],projectsDir:path.join(dir,'projects'),dataDir,chromium:findChromium()});return startServer({port:Number(start.port)||0,dataDir,hosted,autoStartUpdates:false});};
 let server=await start();start.port=new URL(server.url).port;
 const browser=await chromium.launch(process.env.JOLT_CHECK_CHANNEL?{channel:process.env.JOLT_CHECK_CHANNEL}:{});
 const errors=[];
@@ -66,11 +68,34 @@ try{
   await mobile.click('#close-inspector');
   await mobile.click('#mobile-sidebar');await expect(mobile.locator('#logout')).toBeInViewport();await mobile.screenshot({path:path.join(shots,'hosted-phone-sidebar.png')});
   await mobile.click('#server-files');await fits(mobile,'Server files');await mobile.screenshot({path:path.join(shots,'hosted-phone-picker.png')});await mobile.click('#server-files-close');
+  // The server browser: typing with the mouse and keyboard, the console, and the same page on the phone.
+  const site=createServer((_req,res)=>res.setHeader('Content-Type','text/html').end('<title>Site</title><meta name="viewport" content="width=device-width"><body style="margin:0;background:#c22"><button style="position:fixed;left:0;top:0;width:200px;height:120px" onclick="document.title=\'Pressed\'">Press</button><textarea style="position:fixed;left:0;top:150px;width:200px;height:100px" oninput="document.title=\'Typed \'+this.value"></textarea><script>console.error("a test problem");addEventListener("touchstart",()=>{document.body.style.background="#2c2"})</script>'));
+  await new Promise(r=>site.listen(0,'127.0.0.1',r));const siteUrl='http://127.0.0.1:'+site.address().port+'/';
+  page=await laptop.context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(server.url);await page.evaluate(()=>document.body.classList.contains('inspector-open')||document.querySelector('#toggle-inspector').click());
+  const color=target=>target.locator('.browser-screen').evaluate(c=>[...c.getContext('2d').getImageData(Math.round(c.width*.9),Math.round(c.height*.9),1,1).data].slice(0,3));
+  await page.click('#panel-browser');await page.fill('#browser-address',siteUrl);await page.press('#browser-address','Enter');
+  await expect(page.locator('.browser-tab.active')).toContainText('Site',{timeout:20000});
+  await expect.poll(async()=>(await color(page))[0],{timeout:15000}).toBeGreaterThan(150);
+  await page.locator('.browser-screen').click({position:{x:80,y:60}});await expect(page.locator('.browser-tab.active')).toContainText('Pressed');
+  await page.locator('.browser-screen').click({position:{x:80,y:200}});await page.keyboard.type('Hello wasd');await page.keyboard.press('Backspace');await expect(page.locator('.browser-tab.active')).toContainText('Typed Hello was');
+  await page.click('#browser-devtools');await expect(page.locator('#browser-console')).toContainText('a test problem');await page.screenshot({path:path.join(shots,'hosted-browser-console.png')});await page.click('#browser-console button');
+  await expect(page.locator('#browser-console')).toBeHidden();await page.screenshot({path:path.join(shots,'hosted-browser.png')});await page.close();
+  await mobile.click('#toggle-inspector');await mobile.click('#panel-browser');await fits(mobile,'The browser');
+  await expect.poll(async()=>(await color(mobile))[0],{timeout:15000}).toBeGreaterThan(150);
+  await mobile.locator('.browser-screen').tap({position:{x:300,y:400}});await expect.poll(async()=>(await color(mobile))[1],{timeout:15000}).toBeGreaterThan(150);
+  await mobile.screenshot({path:path.join(shots,'hosted-phone-browser.png')});await mobile.click('#panel-files');await mobile.click('#close-inspector');site.close();
   // Both devices see a message sent from one of them.
   page=await laptop.context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(server.url);await expect(page.locator('#messages')).toContainText('Build a small snake game');
   await mobile.fill('#prompt','Sent from the phone');await mobile.click('#send');
   await expect(page.locator('.message.user',{hasText:'Sent from the phone'})).toHaveCount(1,{timeout:15000});await expect(mobile.locator('.message.user',{hasText:'Sent from the phone'})).toHaveCount(1);
   await expect(page.locator('#send')).not.toHaveClass(/running/,{timeout:20000});await expect(page.locator('#messages')).toContainText('Your workspace is ready');
+  // The agent is told to test the pages it builds, and opens one in the server browser.
+  await fs.writeFile(path.join(dir,'projects','snake','check.html'),'<title>Built page</title><h1>Built by the agent</h1><script>brokenCall()</script>');
+  provider.tool('browser_open',{url:path.join(dir,'projects','snake','check.html')});await page.click('#panel-files');await page.fill('#prompt','Check the page');await page.click('#send');
+  await expect(page.locator('.browser-tab.active')).toContainText('Built page',{timeout:20000});await expect(page.locator('#send')).not.toHaveClass(/running/,{timeout:20000});
+  const sent=JSON.stringify(provider.requests.at(-1));
+  await expect.poll(()=>page.locator('.browser-screen').evaluate(c=>c.width>300&&c.getContext('2d').getImageData(c.width-5,c.height-5,1,1).data[0]),{timeout:15000}).toBe(255);
+  for(const text of ['test it before you say it is done','Built by the agent','brokenCall is not defined'])if(!sent.includes(text))throw new Error('The model did not get: '+text);
   // A lost connection comes back by itself, with the unsent text kept.
   await mobile.fill('#prompt','unsent draft');
   await phone.context.setOffline(true);for(const socket of server.sockets())socket.terminate();await expect(mobile.locator('#status')).toContainText('Reconnecting',{timeout:15000,useInnerText:false});

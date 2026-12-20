@@ -22,11 +22,13 @@ services:
       - ./projects:/projects
     # The agent can run any command, so the container is the safety wall.
     cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    # seccomp.json is close to Docker's own rules, plus what Chromium needs to sandbox web pages.
+    security_opt: ["no-new-privileges:true","seccomp=seccomp.json"]
     mem_limit: ${JOLT_MEMORY:-3g}
     memswap_limit: ${JOLT_MEMORY:-3g}
     cpus: ${JOLT_CPUS:-4}
-    pids_limit: 512
+    pids_limit: 1024
+    shm_size: 512m
     logging:
       driver: json-file
       options: {max-size: 5m, max-file: "2"}

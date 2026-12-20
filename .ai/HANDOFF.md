@@ -2,6 +2,14 @@
 
 Updated December 19, 2026.
 
+## JoltDesk Web, step 2: server browser and web search (December 19, 2026)
+
+Branch `joltdesk-web`, not released. `hosted-browser.mjs` runs Chromium over a private DevTools pipe and streams the active tab over the `/browser` WebSocket. It wraps each tab as a small stand-in for Electron's `webContents`, so `browser-agent.cjs` is unchanged. `public/hosted-browser.mjs` supplies the `window.joltBrowser` bridge. `browser-common.cjs` holds code moved out of `browser-pane.cjs`; `web-tools.cjs` exports `webToolsWith` and `parsePage`. `BOLT_CHECK_PAGES` adds the "test what you build" instruction in hosted mode only. `seccomp.json` keeps Chromium's sandbox on.
+
+Verification: `npm test` passed, including the new `hosted-browser.test.mjs`. `hosted-ui-check` passed three times in a row with the real engine. The `browser`, `browser-actions`, `browser-minimized-first`, `files-web`, `ui` and `cache-stability` desktop checks passed. In a container with the compose limits, the same browser tests passed, renderers ran in their own user namespace without `--no-sandbox`, WebGL 1 and web search worked, and the agent wrote a page, opened it and received its script error.
+
+Not tested: a live model following the page-testing instruction, a real phone, and a packaged desktop build with these changes. Step 3 (Android SDK) needs the user's go-ahead.
+
 ## JoltDesk Web, step 1 (December 19, 2026)
 
 Branch `joltdesk-web`, not released. Adds a hosted mode, off by default: login, encrypted API keys, server folder picker, upload, download and zip, isolated previews, reconnect, phone layout, web app manifest, Docker image and compose file. New files: `hosted.mjs`, `hosted-auth.mjs`, `set-login.mjs`, `public/hosted.mjs`, `public/hosted.css`, `public/login.*`, `public/manifest.webmanifest`, `Dockerfile`, `compose.yaml`, `docs/WEB.md`, and two tests. Changed: `server.mjs`, `public/app.js`, `bundle-engine.mjs`, `engine-updater.mjs`. New dependency: `yazl`.

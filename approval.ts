@@ -155,6 +155,9 @@ export default function(pi: any) {
   // Web or permissions does not force the whole conversation to be processed again.
   // Permissions are enforced when a tool is called instead.
   const stableTools=process.env.BOLT_STABLE_TOOLS==='1';
+  // Hosted mode asks the agent to try the web pages it builds before it calls them done.
+  const checkPages=process.env.BOLT_CHECK_PAGES==='1';
+  const checkNote=' After you build or change a web page or browser game, test it before you say it is done: open its full file path with browser_open, read browser_console, look at it with browser_screenshot if you can see images, and try its main controls with browser_click, browser_type or browser_press. Fix what is broken and check again. Say what you tested and what you could not. Skip this for questions and for small text edits.';
   const known=()=>new Set(pi.getAllTools().map((t: any)=>t.name));
   const toolsFor=(level: string,web: boolean)=>[...(level==='chat'?[]:level==='read'?readTools:fullTools),...(delegateUrl?['delegate_tasks']:[]),...(web?['web_search','browse_page']:[]),...((web||level!=='chat')?browserTools:[]),...mcpToolNames(level)];
   const allowed=()=>{const k=known();return toolsFor(mode!,webEnabled).filter(name=>k.has(name));};
@@ -199,7 +202,7 @@ export default function(pi: any) {
     const tools=names();
     const listed=stableTools?declared():tools;
     const section='<tools>\n'+(listed.length?listed.map((n: string)=>'- '+n).join('\n'):'(none)')+'\n</tools>';
-    const notice=`\n\n<bolt_permissions>Current app permission mode: ${mode}. Available executable tools: ${tools.join(', ')||'none'}. ${mode==='chat'?(webEnabled?'Public web search and page reading are available.':'This is chat only.'):mode==='read'?'File reading and search are allowed.':mode==='ask'?'Use the tools to do the requested work; the app asks before edits or commands.':'The user enabled bypass: use the available tools to complete requested file edits and commands without another permission request.'} Use browser_open and browser_screenshot to inspect pages, not shell commands that launch an external browser. When an attachment supplies a path, use that exact path for file tools. Current capabilities supersede earlier assistant statements about unavailable tools. Do not claim a file was saved unless a tool succeeded.</bolt_permissions>`;
+    const notice=`\n\n<bolt_permissions>Current app permission mode: ${mode}. Available executable tools: ${tools.join(', ')||'none'}. ${mode==='chat'?(webEnabled?'Public web search and page reading are available.':'This is chat only.'):mode==='read'?'File reading and search are allowed.':mode==='ask'?'Use the tools to do the requested work; the app asks before edits or commands.':'The user enabled bypass: use the available tools to complete requested file edits and commands without another permission request.'} Use browser_open and browser_screenshot to inspect pages, not shell commands that launch an external browser.${checkPages&&tools.includes('browser_open')&&tools.includes('write')?checkNote:''} When an attachment supplies a path, use that exact path for file tools. Current capabilities supersede earlier assistant statements about unavailable tools. Do not claim a file was saved unless a tool succeeded.</bolt_permissions>`;
     // Pi's documentation pointers only help when asking about the harness itself.
     const rewrite=(s: string)=>s.replace(/<tools>[\s\S]*?<\/tools>/g,section).replace(/\n*<bolt_permissions>[\s\S]*?<\/bolt_permissions>/g,'').replace(/\n*<docs>[\s\S]*?<\/docs>/g,'');
     if(stableTools&&Array.isArray(event.payload?.messages)){
