@@ -14,7 +14,11 @@ export function initHosted({api,toast,getConfig,setConfig,currentChat,reopen,con
   const bottom=$('.sidebar-bottom'),filesButton=document.createElement('button'),logout=document.createElement('button');
   filesButton.id='server-files';filesButton.className='settings-button';filesButton.innerHTML='▱ <span>Server files</span>';
   logout.id='logout';logout.className='settings-button';logout.innerHTML='⏻ <span>Log out</span>';
-  bottom.append(filesButton,logout);
+  const install=document.createElement('button');
+  install.id='install-app';install.className='settings-button';install.innerHTML='⤓ <span>Install app</span>';
+  install.onclick=()=>window.joltInstall?.prompt().catch(()=>{});
+  const offerInstall=()=>{install.hidden=!window.joltInstall;};offerInstall();window.addEventListener('jolt-install',offerInstall);
+  bottom.append(filesButton,install,logout);
   logout.onclick=async()=>{try{await fetch('/auth/logout',{method:'POST'});}finally{location.replace('/login');}};
 
   // Server files dialog. It is also the folder picker for new projects.

@@ -326,4 +326,4 @@ The desktop app is [MIT licensed](LICENSE). The bundled engine is [Pi-Bolt](http
 
 ## JoltDesk Web
 
-You can also run JoltDesk in Docker on your own server and open it in a browser on a home network or VPN, with a login. See [docs/WEB.md](docs/WEB.md).
+You can also run JoltDesk in Docker on your own server and open it in a browser on a home network or VPN, with a login. It has the same chats, tools and side panel, a browser that runs on the server, and can be installed as an app on a phone or computer. See [docs/WEB.md](docs/WEB.md).

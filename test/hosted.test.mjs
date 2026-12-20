@@ -48,6 +48,8 @@ test('nothing but the login page answers without a session',async()=>{
     // The API token alone is not enough.
     assert.equal((await call(t.origin,'/api/config',{headers:{'X-Bolt-Token':t.server.token}})).status,401);
     const home=await call(t.origin,'/');assert.equal(home.status,302);assert.equal(home.headers.location,'/login');
+    // What installing as an app needs before logging in.
+    const manifest=(await call(t.origin,'/manifest.webmanifest')).json();for(const route of ['/sw.js','/pwa.js','/offline.html',...manifest.icons.map(icon=>icon.src)])assert.equal((await call(t.origin,route)).status,200,route);
     const page=await call(t.origin,'/login');assert.equal(page.status,200);assert.ok(!page.text.includes(t.server.token));
     assert.equal((await call(t.origin,'/internal/chats/x/web',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,403);
     assert.equal((await call(t.origin,'/internal/chats/x/web',{method:'POST',headers:{'X-Forwarded-For':'1.2.3.4'}})).status,404);

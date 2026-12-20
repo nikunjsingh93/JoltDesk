@@ -100,8 +100,15 @@ try{
   await mobile.fill('#prompt','unsent draft');
   await phone.context.setOffline(true);for(const socket of server.sockets())socket.terminate();await expect(mobile.locator('#status')).toContainText('Reconnecting',{timeout:15000,useInnerText:false});
   await phone.context.setOffline(false);await expect(mobile.locator('#status')).toContainText('connected',{timeout:30000,useInnerText:false});await expect(mobile.locator('#prompt')).toHaveValue('unsent draft');
+  // Installable, and without the server it shows the offline page. Only that page is stored on the device.
+  const app=await laptop.context.newPage();await app.goto(server.url);await app.evaluate(()=>navigator.serviceWorker.ready);
+  const cdp=await laptop.context.newCDPSession(app),{installabilityErrors}=await cdp.send('Page.getInstallabilityErrors');const blocking=installabilityErrors.filter(e=>e.errorId!=='in-incognito');if(blocking.length)throw new Error('Not installable: '+JSON.stringify(blocking));
+  await app.reload();
+  const stored=await app.evaluate(async()=>(await Promise.all((await caches.keys()).map(async n=>(await (await caches.open(n)).keys()).map(r=>new URL(r.url).pathname)))).flat());if(stored.join()!=='/offline.html')throw new Error('Stored on the device: '+stored);
   // A restart ends the session, locks the keys, and asks for the login again.
-  server.close();await new Promise(r=>setTimeout(r,2500));server=await start();
+  server.close();await new Promise(r=>setTimeout(r,2500));
+  await app.goto(server.url);await expect(app.locator('h1')).toContainText('reach JoltDesk');await app.screenshot({path:path.join(shots,'hosted-offline.png')});
+  server=await start();await app.click('a');await expect(app).toHaveURL(/\/login$/);await app.close();
   await expect(mobile).toHaveURL(/\/login$/,{timeout:40000});await mobile.screenshot({path:path.join(shots,'hosted-login.png')});await login(mobile);
   await expect(mobile.locator('#messages')).toContainText('Sent from the phone',{timeout:20000});
   await mobile.click('#mobile-sidebar');await mobile.click('#logout');await expect(mobile).toHaveURL(/\/login$/);

@@ -2,9 +2,13 @@
 
 Updated December 19, 2026.
 
+## JoltDesk Web, installable app (December 19, 2026)
+
+Added `public/pwa.js`, `public/sw.js`, `public/offline.html`, PNG and maskable icons, and an **Install app** button in the sidebar that appears when the browser offers it. `hosted-ui-check` confirms that Chromium reports the app as installable, that the offline page shows without the server, and that only that page is stored on the device. Not tested: installing on a real phone.
+
 ## JoltDesk Web, step 2: server browser and web search (December 19, 2026)
 
-Branch `joltdesk-web`, not released. `hosted-browser.mjs` runs Chromium over a private DevTools pipe and streams the active tab over the `/browser` WebSocket. It wraps each tab as a small stand-in for Electron's `webContents`, so `browser-agent.cjs` is unchanged. `public/hosted-browser.mjs` supplies the `window.joltBrowser` bridge. `browser-common.cjs` holds code moved out of `browser-pane.cjs`; `web-tools.cjs` exports `webToolsWith` and `parsePage`. `BOLT_CHECK_PAGES` adds the "test what you build" instruction in hosted mode only. `seccomp.json` keeps Chromium's sandbox on.
+Merged to `main`, not in a desktop release. `hosted-browser.mjs` runs Chromium over a private DevTools pipe and streams the active tab over the `/browser` WebSocket. It wraps each tab as a small stand-in for Electron's `webContents`, so `browser-agent.cjs` is unchanged. `public/hosted-browser.mjs` supplies the `window.joltBrowser` bridge. `browser-common.cjs` holds code moved out of `browser-pane.cjs`; `web-tools.cjs` exports `webToolsWith` and `parsePage`. `BOLT_CHECK_PAGES` adds the "test what you build" instruction in hosted mode only. `seccomp.json` keeps Chromium's sandbox on.
 
 Verification: `npm test` passed, including the new `hosted-browser.test.mjs`. `hosted-ui-check` passed three times in a row with the real engine. The `browser`, `browser-actions`, `browser-minimized-first`, `files-web`, `ui` and `cache-stability` desktop checks passed. In a container with the compose limits, the same browser tests passed, renderers ran in their own user namespace without `--no-sandbox`, WebGL 1 and web search worked, and the agent wrote a page, opened it and received its script error.
 
@@ -12,7 +16,7 @@ Not tested: a live model following the page-testing instruction, a real phone, a
 
 ## JoltDesk Web, step 1 (December 19, 2026)
 
-Branch `joltdesk-web`, not released. Adds a hosted mode, off by default: login, encrypted API keys, server folder picker, upload, download and zip, isolated previews, reconnect, phone layout, web app manifest, Docker image and compose file. New files: `hosted.mjs`, `hosted-auth.mjs`, `set-login.mjs`, `public/hosted.mjs`, `public/hosted.css`, `public/login.*`, `public/manifest.webmanifest`, `Dockerfile`, `compose.yaml`, `docs/WEB.md`, and two tests. Changed: `server.mjs`, `public/app.js`, `bundle-engine.mjs`, `engine-updater.mjs`. New dependency: `yazl`.
+Merged to `main`, not in a desktop release. Adds a hosted mode, off by default: login, encrypted API keys, server folder picker, upload, download and zip, isolated previews, reconnect, phone layout, web app manifest, Docker image and compose file. New files: `hosted.mjs`, `hosted-auth.mjs`, `set-login.mjs`, `public/hosted.mjs`, `public/hosted.css`, `public/login.*`, `public/manifest.webmanifest`, `Dockerfile`, `compose.yaml`, `docs/WEB.md`, and two tests. Changed: `server.mjs`, `public/app.js`, `bundle-engine.mjs`, `engine-updater.mjs`. New dependency: `yazl`.
 
 Verification: `npm test` passed 82 with one existing skip, including the new `hosted.test.mjs`. `hosted-ui-check` passed in Edge with the real engine. 12 desktop UI checks passed; `chat-refinements-check` still fails as before. On a Linux x64 Docker host, a container with the compose limits ran a file write with the Linux engine and a fixture model, live viewing, a second phone-sized session, undo, and the terminal; it used about 110 MB when idle.
 
@@ -198,7 +202,7 @@ Verification: `npm test` passed 46 tests with one existing skip. `files-web-ui-c
 
 ## Current state
 
-JoltDesk 0.14.3 was the preceding published release ([0.14.3](https://github.com/nikunjsingh93/JoltDesk/releases/tag/v0.14.3), zip only: `JoltDesk-0.14.3-win-arm64.zip`, then extract and run `JoltDesk.exe`; SHA-256 `9f89eaac0672c676fdaff521be963d4ff0bab362c87895aba631ab7c5134be4c`). It adds a lean prompt, per-chat tool declaration, screenshots while hidden, screenshot images in chat, a steady context meter, and a Terminal race fix. 0.14.2 It keeps the local prompt cache across Web and permission changes, and warns before switching a long chat to another local model. 0.14.1 stopped early compaction on unconfirmed context windows. 0.14.0 (zip only after the exe assets were removed) was published for Windows ARM64. It adds agent browser actions, correct Unsloth Studio context limits, and readable streaming of tool arguments. 0.13.1 fixed chats with offline APIs. 0.13.0 added Skills. 0.12.0 added the Changes tab (review and undo agent edits), the Git tab, the Terminal tab, instruction files (a list in the Files tab, and personal instructions in Settings), and Remove project. It still bundles Pi-Bolt bolt-v1.2.1. JoltDesk 0.11.0 adds a built-in browser as the Browser tab of the right side panel. It is published as the [0.11.0 portable release](https://github.com/nikunjsingh93/JoltDesk/releases/tag/v0.11.0) for Windows ARM64 and bundles Pi-Bolt bolt-v1.2.1. The app uses the existing bolt mark and reuses existing Bolt Desktop profiles in place.
+The latest desktop release is 0.15.2 (Windows ARM64, zip only). `main` also has JoltDesk Web (hosted mode, live server browser, installable app), which is not in a desktop release yet. The desktop app does not load the hosted files, but `browser-pane.cjs`, `web-tools.cjs`, `server.mjs`, `rpc.mjs` and `approval.ts` changed, so run `packaged-check` before the next release. JoltDesk Web is deployed from source with Docker; see `docs/WEB.md`.
 
 ## Recently completed
 
@@ -266,10 +270,29 @@ JoltDesk 0.14.3 was the preceding published release ([0.14.3](https://github.com
 
 ## Next step
 
-Ask the user to confirm on their laptop that new chats start faster and that toggling Web keeps the cache. After that, continue with a lead agent and helper agents (subagents).
+User-test JoltDesk Web with a live model: page testing after a build, reasoning levels, a real phone and the installed app. Then build and check a desktop release from `main`. Step 3 of JoltDesk Web (Android SDK in the container) needs the user's go-ahead.
 
 Release process: `npm version <x> --no-git-tag-version`, commit, push, `node verify-bundle.mjs`, then `npx electron-builder --win zip --arm64 --config.directories.output=release-dist` in the background (the zip step takes several minutes). Publish with `gh release create v<x> release-dist/JoltDesk-<x>-win-arm64.zip`. Publish only when the user asks. The safety check blocks releases they did not request.
 
 ## Open work
 
-Keep platform claims limited to verified releases. The Windows build is unsigned. Browser tabs are not restored after restart. Undo does not cover files changed by shell commands. The terminal has no pseudo-terminal, so full-screen programs do not work. The sidebar drag step in `parallel-ui-check` can fail intermittently. The agent can open and read pages, but it cannot click or type in them. A verified per-reply budget for Unsloth's OpenAI-compatible API remains outside the current release.
+Desktop app:
+
+- Build and check a packaged release that includes the shared changes made for JoltDesk Web.
+- Not yet confirmed with a live model: Continue after a reply without an answer (0.15.2), compaction progress including automatic compaction (0.15.1), MCP tools (0.14.24), and workers.
+- Try the folder picker by hand on Electron 45.
+- The Windows build is unsigned, and only ARM64 is released. Windows x64, macOS and Linux builds are not made or tested.
+- Browser tabs are not restored after a restart.
+- Undo does not cover files changed by shell commands.
+- The terminal has no pseudo-terminal, so full-screen programs do not work.
+- MCP: servers reached by URL are not supported, and custom environment variables are not stored encrypted.
+- Tests: `chat-refinements-check` still expects the send hint hidden since 0.14.20, `updater-ui-check` needs fixtures from `test/cache-update-fixtures.mjs`, `unsloth-thinking-ui-check` is flaky, and the sidebar drag step in `parallel-ui-check` can fail.
+- A verified per-reply budget for Unsloth's OpenAI-compatible API.
+
+JoltDesk Web:
+
+- No sound in the Browser tab: it would need an audio sink in the container and an audio stream next to the pictures.
+- Slow 3D in the Browser tab: passing the server's render device into the container could help, but it shares the graphics card with model servers and gives the agent's container access to the driver. Ask first.
+- Previews open on their own port, so behind HTTPS they need a second proxy host and `JOLT_PREVIEW_URL`.
+
+Keep platform claims limited to verified releases.

@@ -16,7 +16,7 @@ import { createHostedBrowser, findChromium } from './hosted-browser.mjs';
 
 const root=path.dirname(fileURLToPath(import.meta.url)),publicDir=path.join(root,'public');
 // Needed before logging in. Everything else is refused without a session.
-const OPEN_FILES=new Map([['/login','login.html'],['/login.js','login.js'],['/login.css','login.css'],['/manifest.webmanifest','manifest.webmanifest'],['/joltdesk-icon.svg','joltdesk-icon.svg'],['/joltdesk-icon.png','joltdesk-icon.png']]);
+const OPEN_FILES=new Map([['/login','login.html'],['/login.js','login.js'],['/login.css','login.css'],['/manifest.webmanifest','manifest.webmanifest'],['/joltdesk-icon.svg','joltdesk-icon.svg'],['/joltdesk-icon.png','joltdesk-icon.png'],...['pwa.js','sw.js','offline.html','icon-192.png','icon-512.png','icon-maskable-512.png'].map(name=>['/'+name,name])]);
 const MAX_UPLOAD=1024**3,MAX_UNPACKED=4*1024**3,MAX_ENTRIES=100000;
 const loopback=address=>/^(::ffff:)?127\.|^::1$/.test(address||'');
 const list=value=>String(value||'').split(',').map(item=>item.trim().toLowerCase()).filter(Boolean);
@@ -128,7 +128,7 @@ export async function createHosted({listen='127.0.0.1',hosts,previewPort=0,previ
       const page=await fs.readFile(path.join(publicDir,'index.html'),'utf8');
       res.type('html').send(page
         .replace('content="width=device-width,initial-scale=1"','content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"')
-        .replace('</head>','<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/joltdesk-icon.png"><meta name="theme-color" content="#131415"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="stylesheet" href="/hosted.css">'+(browser?'<script type="module" src="/hosted-browser.mjs"></script>':'')+'</head>'));
+        .replace('</head>','<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-maskable-512.png"><meta name="theme-color" content="#131415"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="stylesheet" href="/hosted.css"><script src="/pwa.js"></script>'+(browser?'<script type="module" src="/hosted-browser.mjs"></script>':'')+'</head>'));
     });
 
     const requested=async req=>{

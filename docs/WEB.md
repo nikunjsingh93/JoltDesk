@@ -12,9 +12,20 @@ JoltDesk in a browser, running in Docker on your own server. It uses the same se
 
 To change the password, run step 4 again with `docker compose up -d --force-recreate` at the end. Enter the current password when asked, or the saved API keys are removed. To update, replace the source, run `docker compose build` and `docker compose up -d`.
 
-## HTTPS and installing on a phone
+## HTTPS
 
-Over plain HTTP the password crosses your network unencrypted, and Android browsers do not offer to install the app. To use HTTPS with Nginx Proxy Manager, add a proxy host for port 4317 with **Websockets Support** on, limit it to your home network with an access list, and add its name to `JOLT_HOSTS`. Previews open on port 4318 over HTTP. To proxy them too, use a second host name and set `JOLT_PREVIEW_URL`.
+Over plain HTTP the password crosses your network unencrypted, and browsers do not offer to install the app. To use HTTPS with Nginx Proxy Manager, add a proxy host for port 4317 with **Websockets Support** on, limit it to your home network with an access list, and add its name to `JOLT_HOSTS`. Previews open on port 4318 over HTTP. To proxy them too, use a second host name and set `JOLT_PREVIEW_URL`.
+
+If you get "This address is not in JOLT_HOSTS", add the name to `JOLT_HOSTS` in `.env` and run `docker compose up -d`.
+
+## Install as an app
+
+Open the HTTPS address, then:
+
+- Chrome or Edge on a computer or Android: **Install app** in the JoltDesk sidebar or in the browser's menu.
+- iPhone or iPad: in Safari, **Share → Add to Home Screen**.
+
+The app needs the server. Without a connection it shows a "Can’t reach JoltDesk" page. Nothing else is stored on the device.
 
 ## What to know
 

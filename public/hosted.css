@@ -1,5 +1,5 @@
 /* Hosted mode only: the server files dialog and the phone layout. */
-#server-files,#logout{margin-top:0;justify-content:flex-start;gap:9px}#server-files span,#logout span{margin:0}
+#server-files,#install-app,#logout{margin-top:0;justify-content:flex-start;gap:9px}#server-files span,#install-app span,#logout span{margin:0}#install-app[hidden]{display:none}
 #server-files-dialog{width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto}
 #server-path{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:6px 0 12px;color:var(--muted)}#server-path button{background:transparent;border:0;padding:4px 6px;overflow-wrap:anywhere}
 .server-actions{display:flex;flex-wrap:wrap;gap:7px}.server-actions button,.server-actions a{border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--text);padding:7px 11px;font-size:12px;text-decoration:none}.server-actions [hidden],#server-modules-label[hidden]{display:none}
