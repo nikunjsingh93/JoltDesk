@@ -61,3 +61,6 @@ aside,header,.work-panel,.engine,.divider,.footnote,.project-chats,.saved-api-ca
 /* A narrow box has no room for the model menus, which are locked while the agent works. */
 .composer{container-type:inline-size}
 @container (max-width:560px){.composer-controls:has(#steer:not([hidden])) .controls-left :is(select,.divider){display:none}}
+/* On a phone, tapping beside the open sidebar closes it. */
+#sidebar-backdrop{display:none}
+@media(max-width:760px){.sidebar-open #sidebar-backdrop{display:block;position:absolute;inset:0;z-index:4;background:#0007}}

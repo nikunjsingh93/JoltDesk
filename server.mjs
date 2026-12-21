@@ -935,11 +935,13 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     const id=new URL(req.url,'http://127.0.0.1').searchParams.get('chat');const chat=meta.chats.find(c=>c.id===id);
     if(!chat){ws.close();return;}if(!subscribers.has(id))subscribers.set(id,new Set());subscribers.get(id).add(ws);
     ws.on('close',()=>subscribers.get(id)?.delete(ws));
+    // Looking up the engine takes a varying time. Messages from one window must keep their order.
+    let order=Promise.resolve();
     ws.on('message',async raw=>{try{
       const msg=JSON.parse(raw);
       let rpc;
       // Opening a chat whose API is offline should not report an error until the user sends something.
-      try{rpc=await runner(chat);}catch(error){if(msg.type==='levels')return;throw error;}
+      try{const found=order.then(()=>runner(chat));order=found.catch(()=>{});rpc=await found;}catch(error){if(msg.type==='levels')return;throw error;}
       if(msg.type==='prompt'){
         await queue.prompt(chat,msg);
       }else if(msg.type==='abort'){await Promise.race([queue.stop(chat,rpc).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1500))]);await rpc.command('abort',{},60000);}

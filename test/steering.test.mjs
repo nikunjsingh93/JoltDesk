@@ -43,6 +43,10 @@ test('messages sent while the agent works join at the next step or wait their tu
     // Stop keeps waiting messages but does not send them.
     const b=await open('STUDIO');
     b.send({type:'prompt',message:'Explain'});await b.until(()=>b.events.some(e=>e.type==='message_update'),'reply');
+    // Messages sent in one burst keep their order.
+    const burst=Array.from({length:25},(_,i)=>'Burst '+i);for(const message of burst)b.send({type:'next',message});
+    await b.until(()=>b.waiting().length===25,'burst');assert.deepEqual(b.waiting().map(i=>i.text),burst);
+    for(const item of b.waiting())b.send({type:'queue_remove',id:item.id});await b.until(()=>b.waiting().length===0,'burst removed');
     b.send({type:'steer',message:'First',files:[{name:'note.txt',type:'text/plain',data:Buffer.from('hello').toString('base64')}]});b.send({type:'next',message:'Second'});
     await b.until(()=>b.waiting().length===2,'two waiting');b.send({type:'abort'});await b.settled(1);await new Promise(r=>setTimeout(r,300));
     assert.deepEqual(b.waiting().map(i=>[i.text,i.paused]),[['First',true],['Second',true]]);assert.deepEqual(await b.users(),['Explain']);

@@ -76,6 +76,14 @@ try{
   await mobile.locator('#changes-list button',{hasText:/undo/i}).first().click();await mobile.click('#undo-confirm');
   await expect.poll(()=>fs.stat(path.join(dir,'projects','snake','index.html')).then(()=>true,()=>false)).toBe(false);
   await mobile.click('#close-inspector');
+  // One tap opens the menu each time, whether its button or a tap beside it closed it.
+  const menu=mobile.locator('#sidebar');
+  for(let i=0;i<2;i++){
+    await mobile.tap('#mobile-sidebar');await expect(menu).toBeInViewport();await mobile.tap('#collapse');await expect(menu).not.toBeVisible();
+    await mobile.tap('#mobile-sidebar');await expect(menu).toBeInViewport();await mobile.touchscreen.tap(350,780);await expect(menu).not.toBeVisible();
+  }
+  // The tap that closes the menu does not also press what is under it.
+  assert.equal(await mobile.evaluate(()=>document.activeElement?.id==='prompt'),false);
   await mobile.click('#mobile-sidebar');await expect(mobile.locator('#logout')).toBeInViewport();await mobile.screenshot({path:path.join(shots,'hosted-phone-sidebar.png')});
   await mobile.click('#server-files');await fits(mobile,'Server files');await mobile.screenshot({path:path.join(shots,'hosted-phone-picker.png')});await mobile.click('#server-files-close');
   // The server browser: typing with the mouse and keyboard, the console, and the same page on the phone.

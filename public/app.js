@@ -847,7 +847,12 @@ $('#prompt').onpaste=async e=>{const f=[...e.clipboardData.items].filter(i=>i.ki
 document.body.ondragover=e=>e.preventDefault();document.body.ondrop=async e=>{e.preventDefault();await addFiles(e.dataTransfer.files);};
 document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>{$('#prompt').value=b.dataset.prompt;$('#prompt').focus();});
 $('#compact').onclick=()=>{if(compaction?.active)toast('The context is already being compacted.');else if(running)toast('Wait for the response to finish.');else if(ws?.readyState===1)ws.send(JSON.stringify({type:'compact'}));else toast('Open a conversation first.');};
-$('#collapse').onclick=()=>document.body.classList.toggle('sidebar-hidden');$('#mobile-sidebar').onclick=()=>{document.body.classList.remove('sidebar-hidden');document.body.classList.toggle('sidebar-open');};
+// On a wide window the sidebar sits beside the chat (sidebar-hidden). On a phone it opens over it (sidebar-open).
+const narrow=matchMedia('(max-width:760px)');
+const closeSidebar=()=>document.body.classList.remove('sidebar-open');
+$('#collapse').onclick=()=>{if(narrow.matches)closeSidebar();else document.body.classList.toggle('sidebar-hidden');};
+$('#mobile-sidebar').onclick=()=>{document.body.classList.remove('sidebar-hidden');if(narrow.matches)document.body.classList.toggle('sidebar-open');};
+$('#sidebar-backdrop').onclick=closeSidebar;narrow.addEventListener('change',closeSidebar);
 const LIGHT_THEMES=['light','codex-light','solarized-light','paper'];
 function applyTheme(name){const known=[...$('#theme').options].some(o=>o.value===name);if(!known)name='dark';document.body.classList.toggle('light',LIGHT_THEMES.includes(name));if(name==='dark'||name==='light')delete document.body.dataset.theme;else document.body.dataset.theme=name;$('#theme').value=name;}
 $('#theme').onchange=()=>{applyTheme($('#theme').value);try{localStorage.setItem('bolt-theme',$('#theme').value);}catch{}};
