@@ -10,6 +10,11 @@ import {Rpc} from '../rpc.mjs';
 test('release verification rejects tampering, unexpected sources and unsafe owned paths',async()=>{
   assert.equal(assetFor('win32','arm64'),'pi-bolt-win32-x64.zip');assert.equal(assetFor('linux','x64'),'pi-bolt-linux-x64-baseline.tar.gz');
   assert.throws(()=>assetFor('darwin','x64'),/No supported/);assert.equal(isNewer('bolt-v1.10.0','bolt-v1.9.0'),true);assert.equal(isNewer('bolt-v1.1.4','bolt-v1.1.4'),false);
+  // Releases are named pi-bolt-v… since 1.6.0. Both names count as one series.
+  assert.equal(isNewer('pi-bolt-v1.6.0','bolt-v1.5.0'),true);assert.equal(isNewer('bolt-v1.5.0','pi-bolt-v1.6.0'),false);assert.equal(isNewer('pi-bolt-v1.6.0','bolt-v1.6.0'),false);
+  const named=tag=>({tag_name:tag,assets:['engine.zip','SHA256SUMS','SHA256SUMS.sig'].map(name=>({name,browser_download_url:`https://github.com/opensec-git/Pi-Bolt/releases/download/${tag}/${name}`}))});
+  for(const tag of ['bolt-v1.5.0','pi-bolt-v1.6.0'])assert.equal(validateRelease(named(tag),'engine.zip').tag_name,tag);
+  for(const tag of ['pi-bolt-v1.6.0-beta','x-bolt-v1.6.0','v1.6.0','../bolt-v1.6.0'])assert.throws(()=>validateRelease(named(tag),'engine.zip'),/official stable/);
   const keys=generateKeyPairSync('ed25519'),publicKey=keys.publicKey.export({format:'der',type:'spki'}).toString('base64');
   const sums=Buffer.from('a'.repeat(64)+'  engine.zip\n'),signature=sign(null,sums,keys.privateKey);
   verifyChecksums(sums,signature,publicKey);assert.throws(()=>verifyChecksums(Buffer.from('tampered'),signature,publicKey),/signature verification failed/);

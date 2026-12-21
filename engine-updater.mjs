@@ -9,7 +9,8 @@ import * as tar from 'tar';
 const API='https://api.github.com/repos/opensec-git/Pi-Bolt/releases/latest';
 // Pinned upstream Ed25519 release key, also published in Pi-Bolt's official installer.
 const RELEASE_KEY='MCowBQYDK2VwAyEAoLboJqtKaoISPqffk03vHZr+1sRBG3uIRIWeKOew+aY=';
-const TAG=/^bolt-v(\d+)\.(\d+)\.(\d+)$/;
+// Named pi-bolt-v… since 1.6.0. The release signature is what proves where it came from.
+const TAG=/^(?:pi-)?bolt-v(\d+)\.(\d+)\.(\d+)$/;
 export function isNewer(a,b){
   const av=TAG.exec(a),bv=TAG.exec(b);if(!av||!bv)return false;
   for(let i=1;i<=3;i++){if(+av[i]!==+bv[i])return +av[i]>+bv[i];}return false;
@@ -56,7 +57,7 @@ async function response(url,fetcher,timeout=20000){
   return r;
 }
 export async function getLatest(fetcher=fetch){return (await response(API,fetcher)).json();}
-export async function getRelease(tag,fetcher=fetch){if(!TAG.test(tag))throw new Error('Expected a Pi-Bolt tag such as bolt-v1.2.1.');return (await response(API.replace(/latest$/,'tags/'+tag),fetcher)).json();}
+export async function getRelease(tag,fetcher=fetch){if(!TAG.test(tag))throw new Error('Expected a Pi-Bolt tag such as pi-bolt-v1.6.0.');return (await response(API.replace(/latest$/,'tags/'+tag),fetcher)).json();}
 async function smallAsset(url,fetcher){const r=await response(url,fetcher);const data=Buffer.from(await r.arrayBuffer());if(data.length>1024*1024)throw new Error('Release verification file is too large.');return data;}
 async function findExecutable(dir,platform){
   const name=platform==='win32'?'pi-bolt.exe':'pi';

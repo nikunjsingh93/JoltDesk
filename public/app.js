@@ -151,12 +151,12 @@ $('#provider').onchange=connectionFields;
 function renderEngine(engine){
   if(!engine){$('#engine-panel').classList.add('hidden');return;}
   const wasAvailable=config.engine?.available;config.engine=engine;
-  $('#engine-panel').classList.remove('hidden');$('#engine-version').textContent=engine.current.replace('bolt-v','v');
+  $('#engine-panel').classList.remove('hidden');$('#engine-version').textContent=engine.current.replace(/^(pi-)?bolt-v/,'v');
   $('#engine-source').textContent=config.customEngine?'Custom executable selected · managed updates require the built-in engine':engine.source==='bundled'?'Built in · no separate installation required':'Managed update · bundled fallback included';
   $('#engine-update-status').textContent=engine.error?engine.message+' '+engine.error:engine.message;
   $('#check-engine').disabled=engine.checking||engine.installing;
   $('#install-engine').classList.toggle('hidden',!engine.available);$('#install-engine').disabled=engine.checking||engine.installing||config.customEngine||running;
-  $('#install-engine').textContent=engine.installing?'Updating…':`Install ${engine.latest?.replace('bolt-v','v')||'update'}`;
+  $('#install-engine').textContent=engine.installing?'Updating…':`Install ${engine.latest?.replace(/^(pi-)?bolt-v/,'v')||'update'}`;
   $('#auto-engine').checked=engine.automatic;$('#auto-engine').disabled=engine.installing;
   $('#engine-progress').classList.toggle('hidden',!engine.installing);
   if(engine.total)$('#engine-progress').value=100*engine.received/engine.total;
