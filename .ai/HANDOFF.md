@@ -4,7 +4,7 @@ Updated December 21, 2026.
 
 ## Pictures in replies and 0.18.0 (December 21, 2026)
 
-Built as 0.18.0 from commit `f8f09ef`: `release-build/JoltDesk-0.18.0-win-arm64.zip`, SHA-256 `f9d1f338e7d22274433c67d0783c7e39b138d4e125c54a8fa213c50afa4acc1f`, with Pi-Bolt 1.6.0 bundled. Not published on GitHub. JoltDesk Web on the owner's server runs the same commit; the 0.17.1 image is kept there as `joltdesk-web:previous`.
+Released as [0.18.0](https://github.com/nikunjsingh93/JoltDesk/releases/tag/v0.18.0) from commit `f8f09ef` (`release-build/JoltDesk-0.18.0-win-arm64.zip`, SHA-256 `f9d1f338e7d22274433c67d0783c7e39b138d4e125c54a8fa213c50afa4acc1f`), with Pi-Bolt 1.6.0 bundled. GitHub reports the same SHA-256. JoltDesk Web on the owner's server runs the same commit; the 0.17.1 image is kept there as `joltdesk-web:previous`.
 
 A local server can answer with `![picture](http://host/images/<32 hex>.png)`, and the reply shows the picture with enlarge, Save and Copy, or a short message with **Try again**. See the pictures entry in `.ai/PROJECT.md`. Files: `public/pictures.mjs`, `fetchPicture()` in `connections.mjs`, the route in `server.mjs`, and `#picture-dialog` in `index.html`.
 
@@ -16,7 +16,7 @@ Verification: the new `pictures.test.mjs` and `pictures-ui-check`, both with the
 
 On the extracted zip, `packaged-check`, `window-state-check`, and `pictures`, `live-stream`, `no-answer`, `steering` and `sidebar` passed (`BOLT_TEST_PACKAGED=1`). In the web image, the pictures, hosted and engine tests passed (14, one skip).
 
-Next: try it with the real a16 server, then publish 0.18.0 on GitHub if wanted.
+Next: try it with the real a16 server.
 
 Not tested: the real a16 server, a phone, and the system clipboard (the check replaces the clipboard call).
 
