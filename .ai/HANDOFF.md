@@ -4,9 +4,9 @@ Updated December 20, 2026.
 
 ## JoltDesk Web phone layout (December 21, 2026)
 
-On `main`, not deployed or released. In the installed Android app, the row under the message box was off screen after returning to the app, until the phone was rotated. Chrome kept a stale `100dvh` (890px in an 834px viewport). `hosted.css` now pins `body` with `position:fixed;inset:0`, the page no longer asks for `viewport-fit=cover`, and `public/hosted.mjs` shrinks the page above an iOS keyboard. Do not use `dvh` for the page height.
+On `main`, not in a desktop release (the desktop app is not affected). In the installed Android app, the row under the message box was off screen after returning to the app, until the phone was rotated. Chrome kept a stale `100dvh` (890px in an 834px viewport). `hosted.css` now pins `body` with `position:fixed;inset:0`, the page no longer asks for `viewport-fit=cover`, and `public/hosted.mjs` shrinks the page above an iOS keyboard. Do not use `dvh` for the page height.
 
-Verification: reproduced on a real Android phone, then the new styles were tried live there: leaving and returning four times, the keyboard, and rotation all fit. `hosted-ui-check` passed twice with new checks; `npm test` passed 86 with one existing skip. One earlier full run failed the browser test in `hosted-browser.test.mjs`; it then passed three times alone and in the next full run. Not tested: a real iPhone.
+Verification: reproduced on a real Android phone, then the new styles were tried live there: leaving and returning four times, the keyboard, and rotation all fit. `hosted-ui-check` passed twice with new checks; `npm test` passed 86 with one existing skip. One earlier full run failed the browser test in `hosted-browser.test.mjs`; it then passed three times alone and in the next full run. `steering.test.mjs` failed once in a Linux container after about 0.3 seconds with no error captured, then passed eight times; the cause is unknown. Not tested: a real iPhone.
 
 ## Messages while the agent works and 0.17.0 (December 20, 2026)
 
