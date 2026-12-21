@@ -2,6 +2,12 @@
 
 Updated December 20, 2026.
 
+## JoltDesk Web phone layout (December 21, 2026)
+
+On `main`, not deployed or released. In the installed Android app, the row under the message box was off screen after returning to the app, until the phone was rotated. Chrome kept a stale `100dvh` (890px in an 834px viewport). `hosted.css` now pins `body` with `position:fixed;inset:0`, the page no longer asks for `viewport-fit=cover`, and `public/hosted.mjs` shrinks the page above an iOS keyboard. Do not use `dvh` for the page height.
+
+Verification: reproduced on a real Android phone, then the new styles were tried live there: leaving and returning four times, the keyboard, and rotation all fit. `hosted-ui-check` passed twice with new checks; `npm test` passed 86 with one existing skip. One earlier full run failed the browser test in `hosted-browser.test.mjs`; it then passed three times alone and in the next full run. Not tested: a real iPhone.
+
 ## Messages while the agent works and 0.17.0 (December 20, 2026)
 
 Released as 0.17.0 (`release-build/JoltDesk-0.17.0-win-arm64.zip`, SHA-256 `3696389f72ab3416f9b10659b8c4ae63786d19f430c0e1dff3f7e28419058329`), from commit `c2f13bb`. While a reply runs, Enter or the arrow steers the agent and **When done** (Alt+Enter) sends the message as a new turn afterwards. `message-queue.mjs` holds the waiting list, one change at a time per chat. Steers also wait in the engine's queue. A steer that arrives as the agent settles would stay stuck in the engine, so `settled` takes it back and starts a turn. Stop and errors mark waiting messages **Not sent**. The server tags user messages that had to wait with `fromQueue`; windows draw those when they arrive. Enter in an empty box no longer stops a reply.

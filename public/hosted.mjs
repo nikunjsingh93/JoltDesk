@@ -149,3 +149,14 @@ export function initHosted({api,toast,getConfig,setConfig,currentChat,reopen,con
     opened(chat){try{localStorage.setItem('joltdesk-last-chat',chat.id);}catch{}}
   };
 }
+// iOS lays the keyboard over the page instead of resizing it, which would hide the message box.
+const viewport=window.visualViewport;
+if(viewport){
+  const fit=()=>{
+    const open=Math.abs(viewport.scale-1)<0.05&&innerHeight-viewport.height>80;
+    document.body.style.setProperty('--visible-height',viewport.height+'px');
+    document.body.classList.toggle('keyboard-open',open);
+    if(window.scrollY)window.scrollTo(0,0);
+  };
+  viewport.addEventListener('resize',fit);fit();
+}

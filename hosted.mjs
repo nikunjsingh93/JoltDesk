@@ -127,7 +127,7 @@ export async function createHosted({listen='127.0.0.1',hosts,previewPort=0,previ
     app.get(['/','/index.html'],async(_req,res)=>{
       const page=await fs.readFile(path.join(publicDir,'index.html'),'utf8');
       res.type('html').send(page
-        .replace('content="width=device-width,initial-scale=1"','content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"')
+        .replace('content="width=device-width,initial-scale=1"','content="width=device-width,initial-scale=1,interactive-widget=resizes-content"')
         .replace('</head>','<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-maskable-512.png"><meta name="theme-color" content="#131415"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="stylesheet" href="/hosted.css"><script src="/pwa.js"></script>'+(browser?'<script type="module" src="/hosted-browser.mjs"></script>':'')+'</head>'));
     });
 

@@ -51,8 +51,17 @@ try{
   await expect(mobile.locator('#send')).toHaveClass(/running/,{timeout:15000});await expect(mobile.locator('#messages')).toContainText('Build a small snake game');
   await expect(mobile.locator('#messages')).toContainText('filler line');await fits(mobile,'The chat');
   await mobile.screenshot({path:path.join(shots,'hosted-phone.png')});
+  // The row under the message box stays on screen: in portrait, after turning the phone, and above an iPhone keyboard.
+  // Installed apps can start with a wrong dvh or safe area, so the page must not depend on either.
+  assert.ok(!(await mobile.locator('meta[name=viewport]').getAttribute('content')).includes('viewport-fit'));
+  const row=()=>mobile.evaluate(()=>{const at=q=>document.querySelector(q).getBoundingClientRect();return {screen:innerHeight,body:at('body').bottom,permission:at('#permission').bottom,workers:at('#workers-button').bottom,web:at('#web-tools').bottom,position:getComputedStyle(document.body).position};});
+  const onScreen=async(limit)=>{const r=await row(),end=limit??r.screen;assert.equal(r.position,'fixed');assert.equal(Math.round(r.body),end);for(const k of ['permission','workers','web'])assert.ok(r[k]>0&&r[k]<=end,k+' is off screen: '+JSON.stringify(r));};
+  await onScreen();await mobile.setViewportSize({width:844,height:390});await onScreen();await mobile.setViewportSize({width:390,height:844});await onScreen();
+  const keyboard=height=>mobile.evaluate(height=>{if(height)Object.defineProperty(visualViewport,'height',{value:height,configurable:true});else delete visualViewport.height;visualViewport.dispatchEvent(new Event('resize'));},height);
+  await keyboard(500);await onScreen(500);await keyboard(0);await onScreen();
   await expect(mobile.locator('#send')).not.toHaveClass(/running/,{timeout:40000});
   await mobile.click('#toggle-inspector');await fits(mobile,'The side panel');
+  assert.equal(await mobile.evaluate(()=>Math.round(document.querySelector('#work-panel').getBoundingClientRect().bottom)),844);
   const href=await mobile.locator('#inspector-files .file-links a',{hasText:'Preview'}).getAttribute('href');
   await mobile.screenshot({path:path.join(shots,'hosted-phone-files.png')});
   const preview=await phone.context.newPage();await preview.goto(server.url+href);await expect(preview.locator('#t')).toHaveText('Best 7');
