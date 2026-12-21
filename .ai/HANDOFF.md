@@ -228,7 +228,7 @@ Verification: `npm test` passed 46 tests with one existing skip. `files-web-ui-c
 
 ## Current state
 
-The latest desktop release is 0.17.0 (Windows ARM64, zip only). `main` also has JoltDesk Web (hosted mode, live server browser, installable app). The desktop app does not load the hosted files. JoltDesk Web is deployed from source with Docker; see `docs/WEB.md`.
+The latest desktop release is 0.17.0 (Windows ARM64, zip only). The menu fix for narrow windows and the message order fix are on `main` for the next release. `main` also has JoltDesk Web (hosted mode, live server browser, installable app). The desktop app does not load the hosted files. JoltDesk Web is deployed from source with Docker; see `docs/WEB.md`.
 
 ## Recently completed
 
@@ -296,7 +296,7 @@ The latest desktop release is 0.17.0 (Windows ARM64, zip only). `main` also has 
 
 ## Next step
 
-User-test JoltDesk Web with a live model: page testing after a build, reasoning levels, a real phone and the installed app. Also user-test held keys on a game with a live model. Step 3 of JoltDesk Web (Android SDK in the container) needs the user's go-ahead.
+User-test JoltDesk Web with a live model: page testing after a build, reasoning levels, a real phone and the installed app. Also user-test steering, and held keys on a game, with a live model. Step 3 of JoltDesk Web (Android SDK in the container) needs the user's go-ahead.
 
 Release process: `npm version <x> --no-git-tag-version`, commit, push, `node verify-bundle.mjs`, then `npx electron-builder --win zip --arm64 --config.directories.output=release-dist` in the background (the zip step takes several minutes). Publish with `gh release create v<x> release-dist/JoltDesk-<x>-win-arm64.zip`. Publish only when the user asks. The safety check blocks releases they did not request.
 
@@ -304,7 +304,9 @@ Release process: `npm version <x> --no-git-tag-version`, commit, push, `node ver
 
 Desktop app:
 
+- Release the narrow-window menu fix and the message order fix.
 - The agent cannot click a point on a canvas, only numbered elements.
+- `chat-refinements-check` fails because it looks for `.send-hint`, which `look.css` hides. Update the check.
 - Not yet confirmed with a live model: Continue after a reply without an answer (0.15.2), compaction progress including automatic compaction (0.15.1), MCP tools (0.14.24), and workers.
 - Try the folder picker by hand on Electron 45.
 - The Windows build is unsigned, and only ARM64 is released. Windows x64, macOS and Linux builds are not made or tested.

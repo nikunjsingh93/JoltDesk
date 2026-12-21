@@ -132,4 +132,10 @@ Keep generated binaries, private diagnostics, profiles, and engine downloads out
 - Hosted app install: `public/sw.js` stores only `/offline.html`, because pages behind the login must not stay readable on the device. The files it and the manifest need are in `OPEN_FILES` in `hosted.mjs`. Change the cache name when the offline page changes.
 - Hosted browser limits: the stream carries pictures only, so there is no sound, and 3D is drawn by the CPU (SwiftShader) because the container gets no graphics device. **Preview** in the Files tab runs the page on the user's own device instead, with sound and its graphics card.
 - Hosted browser: `hosted-browser.mjs` gives `browser-agent.cjs` a stand-in for Electron's `webContents`, so a new call there needs an equivalent in `contentsFor`. Still pages send no stream pictures, so `refresh` takes one after each change. Edge on Windows needs `--edge-skip-compat-layer-relaunch` to keep the DevTools pipe.
+- Page height on phones: `hosted.css` pins `body` with `position:fixed;inset:0`. Do not use `dvh` for it or add `viewport-fit=cover`. Chrome keeps a stale `dvh` in an installed app, which pushed the bottom row off screen.
+- Sidebar: wide windows use the `sidebar-hidden` class, windows up to 760px use only `sidebar-open`, and `#sidebar-backdrop` closes it. Do not mix the two classes in one window size.
+- Messages from one window must keep their order. The `/stream` handler chains the engine lookup (`order`) before it handles each message.
+- User messages that had to wait carry `fromQueue`. Windows draw those when they arrive, not when they are sent.
+- `browser_press` can hold keys (`seconds`, `steps`, keys joined with `+`). Letters are sent as key events only, so they cannot type into a field.
+- Run UI checks one at a time. Several at once overload the PC and fail on timing.
 - `test/hosted-ui-check.mjs` runs in Playwright's Chromium, or in an installed browser with `JOLT_CHECK_CHANNEL=msedge`.
