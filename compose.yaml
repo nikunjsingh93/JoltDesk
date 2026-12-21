@@ -2,7 +2,10 @@
 name: joltdesk-web
 services:
   joltdesk:
-    build: .
+    build:
+      context: .
+      args:
+        ANDROID_SDK_LICENSE: ${JOLT_ANDROID:-}
     image: joltdesk-web
     container_name: joltdesk-web
     init: true

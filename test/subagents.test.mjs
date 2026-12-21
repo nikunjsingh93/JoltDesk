@@ -12,7 +12,7 @@ async function fixture(kind){
   const requests=[];
   const server=createServer(async(req,res)=>{
     let raw='';for await(const c of req)raw+=c;
-    if(req.url.endsWith('/models')){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({data:[{id:kind,context_length:8192}]}));}
+    if(req.url.endsWith('/models')){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({data:[{id:kind,context_length:16384}]}));}
     if(!req.url.endsWith('/chat/completions')){res.statusCode=404;return res.end('{}');}
     const body=JSON.parse(raw);requests.push(body);
     const hasResult=body.messages.some(m=>m.role==='tool');

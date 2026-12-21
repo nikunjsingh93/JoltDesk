@@ -340,6 +340,8 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     })();starting.set(chat.id,promise);
     try{return await promise;}finally{starting.delete(chat.id);}
   }
+  // Set here, not with NODE_ENV, which the agent's commands would inherit.
+  if(hosted)app.set('env','production');
   if(hosted)app.use(hosted.guard);
   else app.use((req,res,next)=>{
     if(req.headers.host && !/^127\.0\.0\.1:\d+$/.test(req.headers.host)) return res.status(403).end();

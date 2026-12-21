@@ -2,6 +2,18 @@
 
 Updated December 20, 2026.
 
+## Pi-Bolt 1.6.0 bundled, and Android tools in JoltDesk Web (December 21, 2026)
+
+Not in a desktop release yet. The local `engine-bundle/` (git-ignored) and `ENGINE_TAG` in the Dockerfile are `pi-bolt-v1.6.0`. On another machine, run `BOLT_ENGINE_TAG=pi-bolt-v1.6.0 npm run bundle:engine` before building the desktop app. `subagents.test.mjs` now uses a 16,384-token model.
+
+- React and Vite builds failed in the container: the image set `NODE_ENV=production`, the agent's commands inherited it, and npm skipped dev dependencies. It is no longer set. `server.mjs` sets Express to production itself in hosted mode.
+- `install-android.sh` adds Temurin JDK 21, Gradle, and Android SDK platforms 36 and 37.2, with pinned checksums for the JDK, Gradle and command-line tools. It runs only with `JOLT_ANDROID=accept-license` in `.env`, because each owner must accept Google's licence. Capacitor needs Java 21.
+- The agent is told about the tools only when they are installed (`androidNote` in `approval.ts`).
+
+Verification: `npm test` passed 86 with one existing skip, and `hosted-ui-check` passed, both on 1.6.0. In a container with the limits in `compose.yaml`, a Kotlin app built in 62 s and a Vite React app wrapped with Capacitor in 85 s, both signed debug APKs; programs used at most 1.7 GB. The real engine found the tools and built a React app through its `bash` tool. The hosted, hosted-browser, steering, engine and subagents tests passed in the image.
+
+Not tested: installing an APK on a phone, a live model writing an Android app, and a packaged desktop build with 1.6.0 bundled.
+
 ## 0.17.1 and Pi-Bolt's new version names (December 21, 2026)
 
 Released as 0.17.1 (`release-build/JoltDesk-0.17.1-win-arm64.zip`, SHA-256 `ea18dd07ac0729aa8a7fc88ad3c8808c59204e968ee14a679d9ef762dca49dd5`), from commit `c935b68`. Pi-Bolt 1.6.0 renamed its tags from `bolt-v…` to `pi-bolt-v…`, so the update check in 0.17.0 and earlier refuses it. `TAG` in `engine-updater.mjs` accepts both names. The signature check is unchanged, and 1.6.0 is signed with the same key. The bundled engine is still 1.2.1, also in the Dockerfile.
@@ -312,7 +324,7 @@ Release process: `npm version <x> --no-git-tag-version`, commit, push, `node ver
 
 Desktop app:
 
-- Decide whether to bundle Pi-Bolt 1.6.0 instead of 1.2.1.
+- Release a desktop version with Pi-Bolt 1.6.0 bundled, and run the packaged checks on it.
 - The agent cannot click a point on a canvas, only numbered elements.
 - `chat-refinements-check` fails because it looks for `.send-hint`, which `look.css` hides. Update the check.
 - Not yet confirmed with a live model: Continue after a reply without an answer (0.15.2), compaction progress including automatic compaction (0.15.1), MCP tools (0.14.24), and workers.

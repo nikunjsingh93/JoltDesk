@@ -44,3 +44,14 @@ The Browser tab shows a Chromium that runs in the container. Its picture is stre
 - Chromium starts when it is first needed and stops after 15 minutes without use. There is no graphics card, so 3D pages are slow. There is no sound, and it does not download files.
 - Sites you sign in to stay signed in, in `data/browser-profile`. The agent can use those sign-ins, so do not sign in to accounts that matter.
 - Chromium runs pages in its own sandbox. Docker normally blocks what that needs, so `compose.yaml` uses `seccomp.json`: close to Docker's rules, plus `clone`, `unshare` and `chroot`. Keep the file next to `compose.yaml`.
+
+## Build React and Android apps
+
+Node.js, npm, Python and git are included, so the agent can create and build React, Vite and similar projects. Vite's build output needs a server: ask the agent to start one, and open its `localhost` address in the Browser tab.
+
+Android build tools are optional and add about 1.1 GB to the image. Google requires you to accept the [Android SDK licence](https://developer.android.com/studio/terms). If you accept it, set `JOLT_ANDROID=accept-license` in `.env`, then run `docker compose build` and `docker compose up -d`. This adds JDK 21, Gradle and the Android SDK.
+
+- Ask the agent for a debug APK. Get it with **Download** beside the file, or with the **Files** button, then open it on your phone. Android asks you to allow installing from that app.
+- A debug APK is for your own devices. Google Play needs a release build signed with your own key.
+- There is no emulator, so the agent can build an app but cannot run it. There is no NDK for C++ code.
+- npm and Gradle downloads are kept in `data/cache`. You can delete that folder while JoltDesk is stopped.
