@@ -11,14 +11,18 @@ const dir=path.resolve('work/pictures-ui-'+Date.now()),shots=path.resolve('work/
 const a16=await pictureServer(),foreignRequests=[];
 const foreign=createServer((req,res)=>{foreignRequests.push(req.url);res.writeHead(200,{'Content-Type':'image/png'}).end(a16.state.picture);});
 await new Promise(r=>foreign.listen(0,'127.0.0.1',r));const foreignUrl='http://127.0.0.1:'+foreign.address().port;
-const server=await startServer({dataDir:dir,autoStartUpdates:false});
-const env={...process.env,BOLT_TEST_URL:server.url,BOLT_DATA_DIR:dir};delete env.ELECTRON_RUN_AS_NODE;
+const packaged=!!process.env.BOLT_TEST_PACKAGED;
+let server=packaged?null:await startServer({dataDir:dir,autoStartUpdates:false});
+const env={...process.env,BOLT_TEST_URL:server?.url||'',BOLT_DATA_DIR:dir};delete env.ELECTRON_RUN_AS_NODE;
 let app;
 try{
   const call=async(url,body)=>{const r=await fetch(server.url+'/api'+url,{method:'POST',headers:{'Content-Type':'application/json','X-Bolt-Token':server.token},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw new Error(data.error);return data;};
-  await call('/connect',{provider:'local',baseUrl:a16.url,profile:'generic',name:'a16',key:'',maxTokens:'auto'});
-  app=await _electron.launch({args:['test/ui-shell.cjs'],env});
+  app=await _electron.launch(packaged?{executablePath:path.resolve(process.env.BOLT_TEST_BUILD_DIR||'release','win-arm64-unpacked/JoltDesk.exe'),args:[],env}:{args:['test/ui-shell.cjs'],env});
   const page=await app.firstWindow(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await expect(page).toHaveTitle('JoltDesk');
+  if(packaged)server={...await page.evaluate(()=>({url:location.origin,token:window.BOLT_TOKEN})),close(){}};
+  await call('/connect',{provider:'local',baseUrl:a16.url,profile:'generic',name:'a16',key:'',maxTokens:'auto'});
+  await page.reload();
   const send=async text=>{await page.locator('#prompt').fill(text);await page.locator('#send').click();};
   const done=()=>expect(page.locator('#send')).not.toHaveClass(/running/,{timeout:20000});
   const reply=page.locator('.message.assistant').last(),picture=reply.locator('.server-picture img');
@@ -90,4 +94,4 @@ try{
   assert.deepEqual(foreignRequests,[]);
   if(errors.length)throw new Error(errors.join('\n'));
   console.log('PICTURES UI PASS: the progress bar follows the steps; a picture shows while streaming and after reopening, enlarges, copies and saves; foreign images never load and a missing one shows a message.');
-}finally{await app?.close();server.close();a16.close();foreign.close();}
+}finally{await app?.close();server?.close();a16.close();foreign.close();}

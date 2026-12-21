@@ -2,9 +2,11 @@
 
 Updated December 21, 2026.
 
-## Pictures in replies (December 21, 2026)
+## Pictures in replies and 0.18.0 (December 21, 2026)
 
-Not committed or released yet. A local server can answer with `![picture](http://host/images/<32 hex>.png)`, and the reply shows the picture with enlarge, Save and Copy, or a short message with **Try again**. See the pictures entry in `.ai/PROJECT.md`. Files: `public/pictures.mjs`, `fetchPicture()` in `connections.mjs`, the route in `server.mjs`, and `#picture-dialog` in `index.html`.
+Built as 0.18.0 from commit `f8f09ef`: `release-build/JoltDesk-0.18.0-win-arm64.zip`, SHA-256 `f9d1f338e7d22274433c67d0783c7e39b138d4e125c54a8fa213c50afa4acc1f`, with Pi-Bolt 1.6.0 bundled. Not published on GitHub. JoltDesk Web on the owner's server runs the same commit; the 0.17.1 image is kept there as `joltdesk-web:previous`.
+
+A local server can answer with `![picture](http://host/images/<32 hex>.png)`, and the reply shows the picture with enlarge, Save and Copy, or a short message with **Try again**. See the pictures entry in `.ai/PROJECT.md`. Files: `public/pictures.mjs`, `fetchPicture()` in `connections.mjs`, the route in `server.mjs`, and `#picture-dialog` in `index.html`.
 
 While the picture is made, a progress bar follows the thinking lines (`Step 2 of 4, about 40 s left`): “Starting” before step 1 and “Finishing” after the last.
 
@@ -12,13 +14,15 @@ If a chat is moved to another API, its older pictures are looked up on the new s
 
 Verification: the new `pictures.test.mjs` and `pictures-ui-check`, both with the mock in `test/picture-server.mjs`. `npm test` passed 91 with one existing skip. `live-stream`, `thinking-format`, `no-answer`, `ui` and `hosted-ui-check` (in Edge) passed; `offline-api` passed before the progress bar was added. A mock picture that took 250 s, with only SSE comments meanwhile, arrived in one request. One earlier full run failed the held-keys timing test in `hosted-browser.test.mjs`; it passed alone and in the next two full runs.
 
-Next: try it with the real a16 server, then commit and release.
+On the extracted zip, `packaged-check`, `window-state-check`, and `pictures`, `live-stream`, `no-answer`, `steering` and `sidebar` passed (`BOLT_TEST_PACKAGED=1`). In the web image, the pictures, hosted and engine tests passed (14, one skip).
+
+Next: try it with the real a16 server, then publish 0.18.0 on GitHub if wanted.
 
 Not tested: the real a16 server, a phone, and the system clipboard (the check replaces the clipboard call).
 
 ## Pi-Bolt 1.6.0 bundled, and Android tools in JoltDesk Web (December 21, 2026)
 
-Not in a desktop release yet. The local `engine-bundle/` (git-ignored) and `ENGINE_TAG` in the Dockerfile are `pi-bolt-v1.6.0`. On another machine, run `BOLT_ENGINE_TAG=pi-bolt-v1.6.0 npm run bundle:engine` before building the desktop app. `subagents.test.mjs` now uses a 16,384-token model.
+First in the 0.18.0 desktop build. The local `engine-bundle/` (git-ignored) and `ENGINE_TAG` in the Dockerfile are `pi-bolt-v1.6.0`. On another machine, run `BOLT_ENGINE_TAG=pi-bolt-v1.6.0 npm run bundle:engine` before building the desktop app. `subagents.test.mjs` now uses a 16,384-token model.
 
 - React and Vite builds failed in the container: the image set `NODE_ENV=production`, the agent's commands inherited it, and npm skipped dev dependencies. It is no longer set. `server.mjs` sets Express to production itself in hosted mode.
 - `install-android.sh` adds Temurin JDK 21, Gradle, and Android SDK platforms 36 and 37.2, with pinned checksums for the JDK, Gradle and command-line tools. It runs only with `JOLT_ANDROID=accept-license` in `.env`, because each owner must accept Google's licence. Capacitor needs Java 21.
