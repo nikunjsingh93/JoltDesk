@@ -5,7 +5,7 @@ import {startServer} from '../server.mjs';
 // The sidebar in the desktop window: beside the chat when wide, over it when narrow.
 const dir=path.resolve('work/sidebar-ui-'+Date.now()),server=await startServer({dataDir:dir,autoStartUpdates:false}),env={...process.env,BOLT_TEST_URL:server.url,BOLT_DATA_DIR:dir};delete env.ELECTRON_RUN_AS_NODE;let app;
 try{
-  app=await _electron.launch({args:['test/ui-shell.cjs'],env});const page=await app.firstWindow();await page.locator('#prompt').waitFor();
+  app=await _electron.launch(process.env.BOLT_TEST_PACKAGED?{executablePath:path.join(process.env.BOLT_TEST_BUILD_DIR||'release','win-arm64-unpacked','JoltDesk.exe'),args:[],env}:{args:['test/ui-shell.cjs'],env});const page=await app.firstWindow();await page.locator('#prompt').waitFor();
   const shown=()=>page.locator('#sidebar').evaluate(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>1;});
   const until=async(value,what)=>{for(let i=0;i<60;i++){if(await shown()===value)return;await page.waitForTimeout(50);}throw new Error(what);};
   await page.setViewportSize({width:1200,height:800});await until(true,'wide: open at first');
