@@ -2,9 +2,17 @@
 
 Updated December 20, 2026.
 
+## 0.17.1 and Pi-Bolt's new version names (December 21, 2026)
+
+Released as 0.17.1 (`release-build/JoltDesk-0.17.1-win-arm64.zip`, SHA-256 `ea18dd07ac0729aa8a7fc88ad3c8808c59204e968ee14a679d9ef762dca49dd5`), from commit `c935b68`. Pi-Bolt 1.6.0 renamed its tags from `bolt-v…` to `pi-bolt-v…`, so the update check in 0.17.0 and earlier refuses it. `TAG` in `engine-updater.mjs` accepts both names. The signature check is unchanged, and 1.6.0 is signed with the same key. The bundled engine is still 1.2.1, also in the Dockerfile.
+
+Engine 1.6.0 was tested in a separate copy: `npm test` passed except `subagents.test.mjs`, and eleven UI checks passed. That test uses an 8,192-token model, and 1.6.0 refuses a request that leaves too little room for output (it passes at 9,216). Raise the test's window before bundling 1.6.0 or later.
+
+Verification of the final zip: all packaged checks passed, including `sidebar` and `steering`, plus a real install of 1.6.0 from Settings followed by a chat and an approved file write.
+
 ## Phone menu and message order (December 21, 2026)
 
-On `main`, not in a desktop release. In a window up to 760px wide, the sidebar's close button set `sidebar-hidden` and left `sidebar-open` on, so the menu button needed two taps to open it again. Narrow windows now use only `sidebar-open`, and `#sidebar-backdrop` closes the menu on a tap beside it.
+Released in 0.17.1. In a window up to 760px wide, the sidebar's close button set `sidebar-hidden` and left `sidebar-open` on, so the menu button needed two taps to open it again. Narrow windows now use only `sidebar-open`, and `#sidebar-backdrop` closes the menu on a tap beside it.
 
 Also fixed: messages sent quickly from one window could swap order, because each socket message looked up its engine on its own. This caused the occasional `steering.test.mjs` failure. With random delays added to `runner()`, the test failed without the fix and passed with it.
 
@@ -228,7 +236,7 @@ Verification: `npm test` passed 46 tests with one existing skip. `files-web-ui-c
 
 ## Current state
 
-The latest desktop release is 0.17.0 (Windows ARM64, zip only). The menu fix for narrow windows and the message order fix are on `main` for the next release. `main` also has JoltDesk Web (hosted mode, live server browser, installable app). The desktop app does not load the hosted files. JoltDesk Web is deployed from source with Docker; see `docs/WEB.md`.
+The latest desktop release is 0.17.1 (Windows ARM64, zip only). `main` also has JoltDesk Web (hosted mode, live server browser, installable app). The desktop app does not load the hosted files. JoltDesk Web is deployed from source with Docker; see `docs/WEB.md`.
 
 ## Recently completed
 
@@ -304,7 +312,7 @@ Release process: `npm version <x> --no-git-tag-version`, commit, push, `node ver
 
 Desktop app:
 
-- Release the narrow-window menu fix and the message order fix.
+- Decide whether to bundle Pi-Bolt 1.6.0 instead of 1.2.1.
 - The agent cannot click a point on a canvas, only numbered elements.
 - `chat-refinements-check` fails because it looks for `.send-hint`, which `look.css` hides. Update the check.
 - Not yet confirmed with a live model: Continue after a reply without an answer (0.15.2), compaction progress including automatic compaction (0.15.1), MCP tools (0.14.24), and workers.
