@@ -255,6 +255,7 @@ Managed updates live under `managed-engine` in the app's per-user data directory
 - Bundled engine, automatic stable-update checks, signed downloads, and in-app engine installation.
 - Per-chat model and supported thinking-level controls.
 - Streaming Markdown, highlighted code with Copy buttons, and collapsible reasoning summaries.
+- Pictures made by your own local model server, shown in the reply with enlarge, Save, and Copy. Images from other addresses stay blocked.
 - Tool activity cards with live output, result status, and execution duration.
 - Live output-token estimates, response-average tokens/second, elapsed time, context use, and Pi-Bolt's reported session cost.
 - Four enforced tool modes: **Chat only**, **Read files**, **Ask before changes**, and **Bypass approvals**.

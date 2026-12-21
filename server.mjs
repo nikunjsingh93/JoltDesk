@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Rpc, findBinary } from './rpc.mjs';
 import { EngineManager } from './engine-updater.mjs';
-import { ASSUMED_CONTEXT, LOCAL_PROVIDER, OPENAI_CONNECTION, normalizeBaseUrl, optionalInteger, credentialId, discoverLocal, studioStatus, studioLoading, studioContextFor, studioVisionFor } from './connections.mjs';
+import { ASSUMED_CONTEXT, LOCAL_PROVIDER, OPENAI_CONNECTION, normalizeBaseUrl, optionalInteger, credentialId, discoverLocal, studioStatus, studioLoading, studioContextFor, studioVisionFor, fetchPicture } from './connections.mjs';
 import { completedMetrics } from './public/reply-metrics.mjs';
 import {makeRuntime,reduceBackground,collectInspector} from './public/chat-runtime.mjs';
 import { createCheckpoints } from './checkpoints.mjs';
@@ -610,6 +610,15 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     }const [messages,stats,state]=await Promise.all([rpc.command('get_messages'),sessionStats(rpc),rpc.command('get_state')]);
     const metrics=await replyMetrics(chat.id),live=rpc.viewState?.streaming,compaction=rpc.viewState?.compaction;
     res.json({messages:messages.messages,stats,state,busy:rpc.busy&&!rpc.compacting,compaction:compaction?.active?{...compaction,elapsedMs:performance.now()-compaction.startedAt}:null,sequence:rpc.eventSeq,live:live?{...live,elapsedMs:performance.now()-live.startedAt,turnElapsedMs:rpc.turnStarted==null?null:performance.now()-rpc.turnStarted,firstDeltaMs:rpc.firstDelta,thinkingDurationMs:rpc.thinkingMs+(rpc.thinkingStart!==null?performance.now()-rpc.thinkingStart:0)}:null,waiting:queue.view(chat.id),approval:rpc.viewState?.approval,workerProgress:rpc.viewState?.workerProgress||{},capabilities:rpc.capabilities,replyMetrics:metrics});
+  });
+  // A picture the chat's own server made. The page cannot load other addresses, so it comes through here.
+  app.get('/api/chats/:id/pictures/:picture',async(req,res)=>{
+    const chat=meta.chats.find(c=>c.id===req.params.id);if(!chat)return res.status(404).json({error:'Chat not found'});
+    const profile=chat.connectionId?meta.connections.find(c=>c.id===chat.connectionId):connection;
+    if(!profile)return res.status(404).json({error:'This chat’s API was removed.'});
+    const cancel=new AbortController();res.once('close',()=>cancel.abort());
+    try{const data=await fetchPicture(profile,req.params.picture,{signal:cancel.signal});if(!res.destroyed)res.set('Cache-Control','no-store').type('png').send(data);}
+    catch(error){if(!res.destroyed)res.status(error.status||502).json({error:error.message});}
   });
   const checkpointChat=req=>{const chat=meta.chats.find(c=>c.id===req.params.id);if(!chat)throw new Error('Chat not found');return chat;};
   app.get('/api/chats/:id/checkpoints',async(req,res)=>{checkpointChat(req);res.json({turns:await checkpoints.list(req.params.id)});});

@@ -47,3 +47,14 @@
 .no-answer-notice{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:10px 0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:12px}.continue-reply{padding:4px 12px;font-size:12px}
 /* Only the latest reply can be continued. */
 .message:has(~ .message) .continue-reply{display:none}
+/* Pictures made by the chat's own server. */
+.server-picture{display:block;width:fit-content;max-width:min(100%,620px);margin:6px 0}
+.server-picture:not([data-state=ready]){display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--muted);font-size:12px}
+.picture-open{display:block;padding:0;border:0;background:transparent;border-radius:12px;cursor:zoom-in;line-height:0}
+.picture-open img{display:block;max-width:100%;max-height:min(460px,60vh);border-radius:12px}
+.picture-actions{display:flex;gap:6px;margin-top:6px}.picture-actions button,.server-picture [data-picture-action=retry]{padding:4px 12px;font-size:12px}
+.picture-progress{max-width:620px;margin:10px 0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:12px}
+.picture-progress-text{display:flex;justify-content:space-between;gap:12px}.picture-progress-text span:last-child{color:var(--muted)}
+.picture-progress-bar{height:4px;margin-top:10px;border-radius:2px;background:var(--line);overflow:hidden}.picture-progress-bar>div{height:100%;background:var(--accent);border-radius:2px;transition:width .3s}
+#picture-dialog{width:fit-content;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);padding:12px;overflow:hidden}
+#picture-dialog img{display:block;max-width:100%;max-height:calc(100vh - 100px);margin:auto;border-radius:8px;cursor:zoom-out}#picture-dialog .picture-actions{justify-content:flex-end;margin-top:10px}

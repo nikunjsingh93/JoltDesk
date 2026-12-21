@@ -9,6 +9,7 @@ import {initInstructions} from './instructions.mjs';
 import {initTerminalPanel} from './terminal-panel.mjs';
 import {initSkills} from './skills-panel.mjs';
 import {initMcp} from './mcp-panel.mjs';
+import {initPictures,pictureRenderer,paintPictureProgress} from './pictures.mjs';
 import {makeRuntime,reduceBackground,trackCompaction,compactionText,trackTool,collectInspector,updateThinking} from './chat-runtime.mjs';
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let lastDeltaAt=0, config, current, projectId=null, ws, files=[], messages=[], streaming=null, running=false, started=0, chars=0, usage={}, stats={}, approval, generation=0, finalSeconds=0,followChat=true;
@@ -34,6 +35,8 @@ async function api(url,data,method=data?'POST':'GET'){
 }
 function toast(text){$('#toast').textContent=text;$('#toast').classList.remove('hidden');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.add('hidden'),6500);}
 function markdown(text,options={}){return DOMPurify.sanitize(marked.parse(text||'',options),{FORBID_TAGS:['img'],FORBID_ATTR:['style','id','name']});}
+const answerRenderer=pictureRenderer(marked);
+const pictures=initPictures({chatId:()=>current?.id,token:window.BOLT_TOKEN,toast,unauthorized:()=>{if(hosted)location.replace('/login');}});
 function enhance(el){
   el.querySelectorAll('a').forEach(a=>{a.target='_blank';a.rel='noopener noreferrer';});
   el.querySelectorAll('pre').forEach(pre=>{if(pre.querySelector('.code-top'))return;const code=pre.querySelector('code');if(!code)return;
@@ -272,8 +275,9 @@ function renderAnswerText(text,old){
   if(previous&&answerText.get(previous)===text)return previous;
   const next=document.createElement('div');
   next.className='markdown answer-markdown';
-  next.innerHTML=markdown(text);
+  next.innerHTML=markdown(text,{renderer:answerRenderer});
   enhance(next);
+  pictures.fill(next);
   for(const code of next.querySelectorAll('pre'))code.tabIndex=0;
   if(previous)updateAnswerChildren(previous,next);
   const node=previous||next;
@@ -359,6 +363,7 @@ function messageNode(m,el=document.createElement('article')){
     el.insertBefore(notice,row);
   }
   if(row){const copy=row.querySelector('.reply-copy');if(copy&&!copy.onclick)copy.onclick=async()=>{try{await navigator.clipboard.writeText(replyMarkdown(m));flashCopied(copy);toast('Reply copied as Markdown.');}catch{toast('Clipboard is unavailable. Select and copy the reply.');}};paintReplyMetrics(m,el);}
+  if(m.role==='assistant')paintPictureProgress(m,el);
   paintThinking(m,el);return el;
 }
 function paintReplyMetrics(m,el){
@@ -466,7 +471,7 @@ setInterval(()=>{if(!running||!streaming||!lastDeltaAt)return;const quiet=(perfo
 setInterval(()=>{if(running)updateMetrics();},200);
 async function newChat(targetProjectId=projectId){try{saveCurrentState();const chat=await api('/chats',{projectId:targetProjectId,model:$('#model').value,webEnabled:!current&&$('#web-tools').checked});config.chats.unshift(chat);await openChat(chat);}catch(e){toast(e.message);}}
 async function openChat(chat){
-  hosted?.opened(chat);
+  hosted?.opened(chat);pictures.retryFailed();
   saveCurrentState();const seq=++generation;current=chat;projectId=chat.projectId||null;if(projectId){projectExpansion[projectId]=true;saveProjectExpansion();}messages=[];streaming=null;stats={};workerProgress={};compaction=null;running=false;ws=null;approval=null;$('#approval-dialog').close();$('#prompt').value='';files=[];renderFiles();renderWaiting();renderSidebar();renderChat();setRunning(false,false);
   try{
     // A chat still opens when its API is offline, so it can be read or moved to a working API.

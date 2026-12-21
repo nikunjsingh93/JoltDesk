@@ -1,6 +1,20 @@
 # JoltDesk development handoff
 
-Updated December 20, 2026.
+Updated December 21, 2026.
+
+## Pictures in replies (December 21, 2026)
+
+Not committed or released yet. A local server can answer with `![picture](http://host/images/<32 hex>.png)`, and the reply shows the picture with enlarge, Save and Copy, or a short message with **Try again**. See the pictures entry in `.ai/PROJECT.md`. Files: `public/pictures.mjs`, `fetchPicture()` in `connections.mjs`, the route in `server.mjs`, and `#picture-dialog` in `index.html`.
+
+While the picture is made, a progress bar follows the thinking lines (`Step 2 of 4, about 40 s left`): “Starting” before step 1 and “Finishing” after the last.
+
+If a chat is moved to another API, its older pictures are looked up on the new server and show as missing.
+
+Verification: the new `pictures.test.mjs` and `pictures-ui-check`, both with the mock in `test/picture-server.mjs`. `npm test` passed 91 with one existing skip. `live-stream`, `thinking-format`, `no-answer`, `ui` and `hosted-ui-check` (in Edge) passed; `offline-api` passed before the progress bar was added. A mock picture that took 250 s, with only SSE comments meanwhile, arrived in one request. One earlier full run failed the held-keys timing test in `hosted-browser.test.mjs`; it passed alone and in the next two full runs.
+
+Next: try it with the real a16 server, then commit and release.
+
+Not tested: the real a16 server, a phone, and the system clipboard (the check replaces the clipboard call).
 
 ## Pi-Bolt 1.6.0 bundled, and Android tools in JoltDesk Web (December 21, 2026)
 
