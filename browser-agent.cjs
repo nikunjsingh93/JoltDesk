@@ -209,17 +209,29 @@ function createBrowserAgent({getActiveTab,createTab,waitForLoad,reveal,isAttache
         return checkedSnapshot(tab);
       }
       case 'browser-screenshot':{
-        await sleep(150);
+        // A closed tab or a stopped request ends here instead of going through the retries.
+        const check=()=>{signal?.throwIfAborted();if(contents.isDestroyed?.())throw new Error('The browser tab was closed.');};
+        const stopped=new Promise((_,reject)=>signal?.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+        stopped.catch(()=>{});
+        const pause=async ms=>{await Promise.race([sleep(ms),stopped]);check();};
+        let failure=null;
         // capturePage never settles for a view that is not on a window, so cap the wait.
-        const capture=()=>Promise.race([contents.capturePage(),sleep(3000).then(()=>null)]);
+        // It can also reject while the view has no surface; that counts as an empty image.
+        const capture=async()=>{
+          check();
+          const image=await Promise.race([contents.capturePage().catch(error=>{failure=error;return null;}),sleep(3000).then(()=>null),stopped]);
+          check();
+          return image;
+        };
+        await pause(150);
         let image=await capture();
         // An empty capture means the page view is not on the window yet, for example
         // while the window is hidden. Put it back where it was shown last and retry.
-        if(!image||image.isEmpty()){forceShow(tab);await sleep(500);image=await capture();}
+        if(!image||image.isEmpty()){forceShow(tab);await pause(500);image=await capture();}
         // A page that has never been drawn has no frame to copy while the window is minimized
         // or hidden. Show the window without taking focus just long enough to capture it.
-        if(!image||image.isEmpty())image=await withWindowShown(async()=>{forceShow(tab);await sleep(700);return capture();});
-        if(!image||image.isEmpty())throw new Error('The browser could not take a screenshot of this page. Show the JoltDesk window and try again.');
+        if(!image||image.isEmpty())image=await withWindowShown(async()=>{check();forceShow(tab);await pause(700);return capture();});
+        if(!image||image.isEmpty())throw new Error(`The browser could not take a screenshot of this page${failure?` (${failure.message})`:''}. Show the JoltDesk window and try again.`);
         if(image.getSize().width>1280)image=image.resize({width:1280});
         checkPage(tab);
         return {url:contents.getURL(),title:contents.getTitle(),image:image.toJPEG(72).toString('base64'),mimeType:'image/jpeg',console:problems(tab)};

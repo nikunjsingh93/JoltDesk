@@ -259,7 +259,7 @@ export function createHostedBrowser({executable,profile,args,idleMs=15*60*1000,c
       }
     }
     return {
-      getURL:()=>tab.url,getTitle:()=>tab.title,isLoading:()=>tab.loading,
+      getURL:()=>tab.url,getTitle:()=>tab.title,isLoading:()=>tab.loading,isDestroyed:()=>!tabs.includes(tab),
       executeJavaScriptInIsolatedWorld:(_world,[{code}])=>evaluate(code),
       insertText:text=>tab.send('Input.insertText',{text}).catch(()=>{}),
       sendInputEvent(event){
