@@ -14,7 +14,8 @@ export function createMessageQueue({broadcast,runner,start,prepare}){
   const asPrompt=item=>({message:item.text,files:item.files});
   async function steer(chat,rpc,item){
     const s=state(chat.id);
-    item.payload||=await prepare(chat,rpc,asPrompt(item));
+    // Prepared again when a paused message is sent: the model or permission may have changed.
+    item.payload=await prepare(chat,rpc,asPrompt(item));
     Object.assign(item,{kind:'steer',paused:false});s.items.push(item);changed(chat.id);
     try{const result=await rpc.command('steer',item.payload);if(result?.disposition==='handled'&&drop(s,item))changed(chat.id);}
     catch(error){drop(s,item);changed(chat.id);throw error;}

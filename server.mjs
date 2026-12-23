@@ -12,7 +12,7 @@ import { ASSUMED_CONTEXT, LOCAL_PROVIDER, OPENAI_CONNECTION, normalizeBaseUrl, o
 import { completedMetrics } from './public/reply-metrics.mjs';
 import {makeRuntime,reduceBackground,collectInspector} from './public/chat-runtime.mjs';
 import { createCheckpoints } from './checkpoints.mjs';
-import { storeAttachment, archiveAttachments } from './attachments.mjs';
+import { storeAttachment, archiveAttachments, attachmentBudget, filesToLeaveOut, largeFileNote, tooLargeError, largeFilesNotice } from './attachments.mjs';
 import { attachmentKind, unsupportedAttachment } from './public/attachment-types.mjs';
 import { delegateTasks } from './subagents.mjs';
 import * as gitOps from './git.mjs';
@@ -894,7 +894,7 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
   async function prepareMessage(chat,rpc,msg){
     const id=chat.id,model=rpc.models.find(m=>m.id===chat.model)||rpc.models[0];
     if(/^\s*\/bolt-/.test(msg.message||''))throw new Error('Use the chat controls to change tool permissions.');
-    let message=String(msg.message||'');const images=[];
+    let message=String(msg.message||'');const images=[],files=[];
     for(const f of msg.files||[]){
       if(!f.name||typeof f.data!=='string')throw new Error('Invalid attachment');
       if(f.data.length>14000000)throw new Error('Attachment is too large.');
@@ -903,13 +903,27 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
       const image=kind==='image';
       if(image&&!model.input?.includes('image'))throw new Error('This model does not support image attachments. Choose a model that accepts images.');
       const bytes=Buffer.from(f.data,'base64');
-      const text=bytes.toString('utf8');if(!image&&text.includes('\0'))throw new Error('Binary files are not supported.');
+      const text=image?null:bytes.toString('utf8');if(!image&&text.includes('\0'))throw new Error('Binary files are not supported.');
+      files.push({f,name:f.name,image,text,bytes:bytes.length});
+    }
+    // Text that would fill the model's context is replaced by a note, before anything is saved.
+    const texts=files.filter(file=>!file.image),large=[];
+    if(texts.length){
+      const contextWindow=model.contextWindowEstimated?null:model.contextWindow,canRead=!!rpc.capabilities?.tools?.includes('read');
+      const usage=contextWindow&&canRead?(await sessionStats(rpc).catch(()=>null))?.contextUsage:null;
+      const budget=attachmentBudget(contextWindow,usage?.tokens??usage?.estimatedTokens??0,canRead);
+      for(const index of filesToLeaveOut(texts.map(file=>file.text),budget))large.push(texts[index]);
+      if(large.length&&!canRead)throw new Error(tooLargeError(large,contextWindow,budget));
+    }
+    for(const file of files){
+      const {f,image}=file,text=large.includes(file)?largeFileNote(file.text,file.bytes):file.text;
       const stored=await storeAttachment({cwd:chatCwd(chat),chatId:id,name:f.name,type:f.type,data:f.data,originalPath:f.path});
       const attr=value=>String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
       if(image)images.push({type:'image',data:f.data,mimeType:f.type});
       else message+=`\n\n<attached_file name="${attr(f.name)}" path="${attr(stored.path)}">\n${text}\n</attached_file>`;
       message+=`\n\nThis attachment is ${stored.copy?'a saved copy':'the user’s file'} at ${stored.path}. Use this exact absolute path for all file and browser tools; do not use a similarly named file in the working folder. Use browser_open to inspect it and edit for targeted changes when requested.`;
     }
+    if(large.length)broadcast(id,{type:'notice',message:largeFilesNotice(large.map(file=>file.name))});
     return {message,images};
   }
   async function startPrompt(chat,msg,fromQueue){

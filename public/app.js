@@ -656,7 +656,8 @@ async function send(direct){
   if(compaction?.active){toast('Wait for the context to finish compacting. Your message is still in the box.');return;}
   if(!config.connected){$('#settings-dialog').showModal();return;}
   const text=own?$('#prompt').value.trim():direct;if(!text&&!files.length)return;
-  if(!current){await newChat();if(ws?.readyState===0)await new Promise(resolve=>{const timer=setTimeout(resolve,10000);ws.addEventListener('open',()=>{clearTimeout(timer);resolve();},{once:true});});}
+  // Opening the new chat clears the message box and its files.
+  if(!current){const draft=$('#prompt').value,kept=files;await newChat();$('#prompt').value=draft;files=kept;renderFiles();if(ws?.readyState===0)await new Promise(resolve=>{const timer=setTimeout(resolve,10000);ws.addEventListener('open',()=>{clearTimeout(timer);resolve();},{once:true});});}
   if(!ws||ws.readyState!==1){toast('Connecting to Pi-Bolt. Try sending again in a moment.');return;}
   try{
     // Refuse images for a text-only model before sending, and keep the message and files.

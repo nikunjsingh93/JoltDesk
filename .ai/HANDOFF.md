@@ -1,6 +1,23 @@
 # JoltDesk development handoff
 
-Updated December 21, 2026.
+Updated December 23, 2026.
+
+## Doubled first word, large attachments and refused screenshots (December 23, 2026)
+
+First in 0.19.0.
+
+- **Doubled first word while streaming.** `message_start` can already hold the first words, and the first delta brings them again. Both handlers that fill a placeholder (`onEvent` in `public/app.js`, `reduceBackground` in `public/chat-runtime.mjs`) now start with `content:[]`.
+- **Large attached text files.** `prepareMessage()` in `server.mjs` replaces the largest files with a note (size, lines, tokens, short preview, search advice) until the rest fit: half of the free context, or three quarters of the window in Chat only (raised from a quarter at the owner's request). The rules and texts are in `attachments.mjs`; see `.ai/PROJECT.md`. A chat without the `read` tool gets an error instead, before any copy is saved. The window shows a notice through the existing `notice` event. A paused message that is sent again as a steer is now prepared again (`message-queue.mjs`), because the permission may have changed.
+- **Attachments lost with the first message.** Found while testing: sending with no chat open calls `newChat()`, which cleared the attached files, so the message went out without them. `send()` now keeps them.
+- **`browser_screenshot` refused with "Current display surface not available for capture".** A rejected `capturePage()` in `browser-agent.cjs` now counts as an empty image, so both fallbacks run, and the last error is part of the final message. A closed tab or a stopped request ends it at once; `hosted-browser.mjs` has `isDestroyed` for this.
+
+Verification: new `chat-runtime.test.mjs`, `large-attachments.test.mjs`, `large-attachment-ui-check`, and new cases in `browser-agent.test.mjs` and `live-stream-ui-check`. The doubled-word and screenshot tests failed without their fixes. `npm test` passed 101 with one existing skip. `large-attachment`, `live-stream`, `browser-actions`, `browser-minimized-first`, `steering`, `thinking-format`, `parallel` and `ui` passed.
+
+Not tested: a live model working from a note, the real display-surface error (only a fake page that refuses), a packaged build, and the web image.
+
+Known limit: when a normal send is refused (for example a large file in Chat only), the message box is already empty. Edit on the message restores the text, but the file must be attached again.
+
+Next: try a large HTML file with a real local model.
 
 ## Pictures in replies and 0.18.0 (December 21, 2026)
 
