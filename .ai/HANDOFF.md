@@ -2,9 +2,9 @@
 
 Updated December 23, 2026.
 
-## Doubled first word, large attachments and refused screenshots (December 23, 2026)
+## Doubled first word, large attachments, refused screenshots and 0.19.0 (December 23, 2026)
 
-First in 0.19.0.
+Released as [0.19.0](https://github.com/nikunjsingh93/JoltDesk/releases/tag/v0.19.0) from commit `90e7b95` (`release-build/JoltDesk-0.19.0-win-arm64.zip`, SHA-256 `0eb55f4c310954d62b92feb831de428885e0f1bff801a2774d53709c1d211655`), with Pi-Bolt 1.6.0 bundled. GitHub reports the same SHA-256. JoltDesk Web on the owner's server was not updated and still runs 0.18.0.
 
 - **Doubled first word while streaming.** `message_start` can already hold the first words, and the first delta brings them again. Both handlers that fill a placeholder (`onEvent` in `public/app.js`, `reduceBackground` in `public/chat-runtime.mjs`) now start with `content:[]`.
 - **Large attached text files.** `prepareMessage()` in `server.mjs` replaces the largest files with a note (size, lines, tokens, short preview, search advice) until the rest fit: half of the free context, or three quarters of the window in Chat only (raised from a quarter at the owner's request). The rules and texts are in `attachments.mjs`; see `.ai/PROJECT.md`. A chat without the `read` tool gets an error instead, before any copy is saved. The window shows a notice through the existing `notice` event. A paused message that is sent again as a steer is now prepared again (`message-queue.mjs`), because the permission may have changed.
@@ -13,11 +13,13 @@ First in 0.19.0.
 
 Verification: new `chat-runtime.test.mjs`, `large-attachments.test.mjs`, `large-attachment-ui-check`, and new cases in `browser-agent.test.mjs` and `live-stream-ui-check`. The doubled-word and screenshot tests failed without their fixes. `npm test` passed 101 with one existing skip. `large-attachment`, `live-stream`, `browser-actions`, `browser-minimized-first`, `steering`, `thinking-format`, `parallel` and `ui` passed.
 
-Not tested: a live model working from a note, the real display-surface error (only a fake page that refuses), a packaged build, and the web image.
+On the extracted zip, `packaged-check`, `window-state-check`, and `large-attachment`, `live-stream`, `steering`, `no-answer`, `sidebar`, `pictures` and `thinking-format` passed. The new doubled-word case in `live-stream` is skipped there, because it sends made-up events from the test's own server. `thinking-format-ui-check` ignores `BOLT_TEST_BUILD_DIR` (its path is fixed to `release/`), so a temporary copy with the right path was used.
+
+Not tested: a live model working from a note, the real display-surface error (only a fake page that refuses), and the web image.
 
 Known limit: when a normal send is refused (for example a large file in Chat only), the message box is already empty. Edit on the message restores the text, but the file must be attached again.
 
-Next: try a large HTML file with a real local model.
+Next: try a large HTML file with a real local model, and update JoltDesk Web if the owner wants it.
 
 ## Pictures in replies and 0.18.0 (December 21, 2026)
 
