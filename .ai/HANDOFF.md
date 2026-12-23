@@ -4,7 +4,7 @@ Updated December 23, 2026.
 
 ## Doubled first word, large attachments, refused screenshots and 0.19.0 (December 23, 2026)
 
-Released as [0.19.0](https://github.com/nikunjsingh93/JoltDesk/releases/tag/v0.19.0) from commit `90e7b95` (`release-build/JoltDesk-0.19.0-win-arm64.zip`, SHA-256 `0eb55f4c310954d62b92feb831de428885e0f1bff801a2774d53709c1d211655`), with Pi-Bolt 1.6.0 bundled. GitHub reports the same SHA-256. JoltDesk Web on the owner's server was not updated and still runs 0.18.0.
+Released as [0.19.0](https://github.com/nikunjsingh93/JoltDesk/releases/tag/v0.19.0) from commit `90e7b95` (`release-build/JoltDesk-0.19.0-win-arm64.zip`, SHA-256 `0eb55f4c310954d62b92feb831de428885e0f1bff801a2774d53709c1d211655`), with Pi-Bolt 1.6.0 bundled. GitHub reports the same SHA-256. JoltDesk Web on the owner's server runs 0.19.0 too; the 0.18.0 image is kept there as `joltdesk-web:previous`.
 
 - **Doubled first word while streaming.** `message_start` can already hold the first words, and the first delta brings them again. Both handlers that fill a placeholder (`onEvent` in `public/app.js`, `reduceBackground` in `public/chat-runtime.mjs`) now start with `content:[]`.
 - **Large attached text files.** `prepareMessage()` in `server.mjs` replaces the largest files with a note (size, lines, tokens, short preview, search advice) until the rest fit: half of the free context, or three quarters of the window in Chat only (raised from a quarter at the owner's request). The rules and texts are in `attachments.mjs`; see `.ai/PROJECT.md`. A chat without the `read` tool gets an error instead, before any copy is saved. The window shows a notice through the existing `notice` event. A paused message that is sent again as a steer is now prepared again (`message-queue.mjs`), because the permission may have changed.
@@ -15,15 +15,17 @@ Verification: new `chat-runtime.test.mjs`, `large-attachments.test.mjs`, `large-
 
 On the extracted zip, `packaged-check`, `window-state-check`, and `large-attachment`, `live-stream`, `steering`, `no-answer`, `sidebar`, `pictures` and `thinking-format` passed. The new doubled-word case in `live-stream` is skipped there, because it sends made-up events from the test's own server. `thinking-format-ui-check` ignores `BOLT_TEST_BUILD_DIR` (its path is fixed to `release/`), so a temporary copy with the right path was used.
 
-Not tested: a live model working from a note, the real display-surface error (only a fake page that refuses), and the web image.
+In the web image, the hosted, hosted-browser, browser-agent, pictures, large-attachments, attachments, chat-runtime, steering, engine, subagents and concurrent-chats tests passed (33, one existing skip).
+
+Not tested: a live model working from a note, the real display-surface error (only a fake page that refuses), and a large file in JoltDesk Web from a phone or browser.
 
 Known limit: when a normal send is refused (for example a large file in Chat only), the message box is already empty. Edit on the message restores the text, but the file must be attached again.
 
-Next: try a large HTML file with a real local model, and update JoltDesk Web if the owner wants it.
+Next: try a large HTML file with a real local model.
 
 ## Pictures in replies and 0.18.0 (December 21, 2026)
 
-Released as [0.18.0](https://github.com/nikunjsingh93/JoltDesk/releases/tag/v0.18.0) from commit `f8f09ef` (`release-build/JoltDesk-0.18.0-win-arm64.zip`, SHA-256 `f9d1f338e7d22274433c67d0783c7e39b138d4e125c54a8fa213c50afa4acc1f`), with Pi-Bolt 1.6.0 bundled. GitHub reports the same SHA-256. JoltDesk Web on the owner's server runs the same commit; the 0.17.1 image is kept there as `joltdesk-web:previous`.
+Released as [0.18.0](https://github.com/nikunjsingh93/JoltDesk/releases/tag/v0.18.0) from commit `f8f09ef` (`release-build/JoltDesk-0.18.0-win-arm64.zip`, SHA-256 `f9d1f338e7d22274433c67d0783c7e39b138d4e125c54a8fa213c50afa4acc1f`), with Pi-Bolt 1.6.0 bundled. GitHub reports the same SHA-256. JoltDesk Web on the owner's server ran the same commit until 0.19.0.
 
 A local server can answer with `![picture](http://host/images/<32 hex>.png)`, and the reply shows the picture with enlarge, Save and Copy, or a short message with **Try again**. See the pictures entry in `.ai/PROJECT.md`. Files: `public/pictures.mjs`, `fetchPicture()` in `connections.mjs`, the route in `server.mjs`, and `#picture-dialog` in `index.html`.
 
