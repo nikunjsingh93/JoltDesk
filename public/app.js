@@ -566,7 +566,7 @@ function onEvent(e){
     mountActivity(streaming);$('#activity').classList.remove('hidden');
   }
   if(e.type==='message_start'&&e.message?.role==='assistant'){
-    if(streaming?.placeholder){Object.assign(streaming,e.message,{placeholder:false,live:true});updateStreamNode(streaming);}
+    if(streaming?.placeholder){Object.assign(streaming,e.message,{content:[],placeholder:false,live:true});updateStreamNode(streaming);}
     else{streaming={...e.message,content:[],live:true,startedAt:performance.now()-(e.timing?.elapsedMs||0)};chars=0;usage={};messages.push(streaming);streaming.el=messageNode(streaming);$('#messages').append(streaming.el);}
   }
   if(e.type==='message_update'){

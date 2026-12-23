@@ -85,6 +85,14 @@ try{
   await page.waitForFunction(()=>window.codeScrollCheck.el.textContent.length>window.codeScrollCheck.textLength,{},{timeout:3000});
   assert.ok(await preview.evaluate(el=>el.scrollHeight-el.clientHeight-el.scrollTop<=2),'Scrolling back to the end did not resume following the code');
   await expect(page.locator('#send')).not.toHaveClass(/running/,{timeout:20000});assert.ok((await fs.readFile(path.join(dir,'workspace','live-code.html'),'utf8')).includes('Streamed content'));
+  // The engine's message_start can already hold the first words that the first delta brings again.
+  // The packaged app runs its own server, so these made-up events cannot reach it.
+  if(!packaged)for(const [type,selector] of [['thinking','.thinking-body'],['text','.assistant .blocks > .markdown']]){
+    const show=event=>{for(const socket of server.sockets())socket.send(JSON.stringify(event));};
+    show({type:'generation_start',model:'bolt-test'});show({type:'message_start',message:{role:'assistant',content:[{type,[type]:'Bundle'}]}});
+    for(const delta of ['Bundle',' success'])show({type:'message_update',assistantMessageEvent:{type:type+'_delta',contentIndex:0,delta}});
+    await expect(page.locator(selector).last()).toHaveText('Bundle success');show({type:'agent_settled'});
+  }
   await page.locator('#toast').waitFor({state:'hidden'});await page.screenshot({path:'work/screenshots/joltdesk-streaming-fixed.png'});assert.deepEqual(errors,[]);
   console.log('STREAM UI PASS: live thinking/text and tool code; generation-only speed estimates; buffered replies without server timing cannot produce false rates.');
 }finally{await app?.close();server.close();provider.close();globalThis.fetch=original;}
