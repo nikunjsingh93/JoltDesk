@@ -2,17 +2,19 @@
 
 Updated December 24, 2026.
 
-## Songs in replies (December 24, 2026)
+## Songs in replies and 0.20.0 (December 24, 2026)
 
-On `main`, not released. A local server can answer with `[song](http://host/audio/<32 hex>.mp3)`, and the reply shows a player (play/pause, seek bar, times, Save) or a short message with **Try again**. The picture progress bar also follows song lines. See the two song entries in `.ai/PROJECT.md`. Files: `public/songs.mjs`, `public/pictures.mjs`, `public/app.js`, `public/chat-refinements.css`, `fetchMedia()` in `connections.mjs`, and the route and policy in `server.mjs` and `hosted.mjs`.
+Released as [0.20.0](https://github.com/nikunjsingh93/JoltDesk/releases/tag/v0.20.0) from commit `465ebc2` (`release-build/JoltDesk-0.20.0-win-arm64.zip`, SHA-256 `db5b26e770ab3f850652334bc78c992452ed2aa2f03fb3cba5c3bf20ed1787e6`), with Pi-Bolt 1.6.0 bundled. GitHub reports the same SHA-256. JoltDesk Web on the owner's server still runs 0.19.0.
+
+A local server can answer with `[song](http://host/audio/<32 hex>.mp3)`, and the reply shows a player (play/pause, seek bar, times, Save) or a short message with **Try again**. The picture progress bar also follows song lines. See the two song entries in `.ai/PROJECT.md`. Files: `public/songs.mjs`, `public/pictures.mjs`, `public/app.js`, `public/chat-refinements.css`, `fetchMedia()` in `connections.mjs`, and the route and policy in `server.mjs` and `hosted.mjs`.
 
 A playing song goes on while another chat is open and can be paused only from its own chat. The Files panel still lists the song link under Sources, like any link in a reply. All songs of an opened chat load at once, as pictures do.
 
-Verification: new `songs.test.mjs`, `songs-ui-check` and `songs-hosted-ui-check` (Edge, 320px touch screen, both themes), with silent MP3 files made in `test/picture-server.mjs`. `npm test` passed 108 with one existing skip, including the unchanged picture tests. The `pictures`, `live-stream`, `thinking-format`, `no-answer`, `sidebar`, `ui` and `hosted-ui` (Edge) checks passed too.
+Verification: new `songs.test.mjs`, `songs-ui-check` and `songs-hosted-ui-check` (Edge, 320px touch screen, both themes), with silent MP3 files made in `test/picture-server.mjs`. `npm test` passed 108 with one existing skip, including the unchanged picture tests. The `pictures`, `live-stream`, `thinking-format`, `no-answer`, `sidebar`, `ui` and `hosted-ui` (Edge) checks passed too. On the extracted zip, `packaged-check`, `window-state-check`, and `songs`, `pictures`, `steering`, `no-answer`, `sidebar`, `large-attachment`, `live-stream` and `thinking-format` (a temporary copy with the right path) passed.
 
-Not tested: the real a16 server, audible sound, a real phone, and a packaged build.
+Not tested: the real a16 server, audible sound, and a real phone.
 
-Next: try a song from the real server, then release.
+Next: try a song from the real server, and update JoltDesk Web.
 
 ## Doubled first word, large attachments, refused screenshots and 0.19.0 (December 23, 2026)
 
