@@ -1,6 +1,18 @@
 # JoltDesk development handoff
 
-Updated December 23, 2026.
+Updated December 24, 2026.
+
+## Songs in replies (December 24, 2026)
+
+On `main`, not released. A local server can answer with `[song](http://host/audio/<32 hex>.mp3)`, and the reply shows a player (play/pause, seek bar, times, Save) or a short message with **Try again**. The picture progress bar also follows song lines. See the two song entries in `.ai/PROJECT.md`. Files: `public/songs.mjs`, `public/pictures.mjs`, `public/app.js`, `public/chat-refinements.css`, `fetchMedia()` in `connections.mjs`, and the route and policy in `server.mjs` and `hosted.mjs`.
+
+A playing song goes on while another chat is open and can be paused only from its own chat. The Files panel still lists the song link under Sources, like any link in a reply. All songs of an opened chat load at once, as pictures do.
+
+Verification: new `songs.test.mjs`, `songs-ui-check` and `songs-hosted-ui-check` (Edge, 320px touch screen, both themes), with silent MP3 files made in `test/picture-server.mjs`. `npm test` passed 108 with one existing skip, including the unchanged picture tests. The `pictures`, `live-stream`, `thinking-format`, `no-answer`, `sidebar`, `ui` and `hosted-ui` (Edge) checks passed too.
+
+Not tested: the real a16 server, audible sound, a real phone, and a packaged build.
+
+Next: try a song from the real server, then release.
 
 ## Doubled first word, large attachments, refused screenshots and 0.19.0 (December 23, 2026)
 

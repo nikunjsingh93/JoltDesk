@@ -12,30 +12,40 @@ export function pictureRenderer(marked){
 }
 
 // The server reports its progress as thinking text: "Making the picture.", then lines like
-// "Step 2 of 4, about 40 s left". Ordinary thinking that mentions a step is left alone.
-const START=/^\w+ing (?:the|a|your) picture\b/i,STEP=/^Step (\d+) of (\d+)(?:\s*[,.:;]\s*(.*))?$/i;
+// "Step 2 of 4, about 40 s left". Songs start with "Writing the song." (its lyrics) or "Making the song.".
+// Ordinary thinking that mentions a step is left alone. Models do think "Writing the song needs…",
+// so a song line must be the whole sentence.
+const START=/^\w+ing (?:the|a|your) picture\b/i,SONG=/^(\w+ing) the song\.$/i,STEP=/^Step (\d+) of (\d+)(?:\s*[,.:;]\s*(.*))?$/i;
 export function pictureProgress(message){
   const content=Array.isArray(message?.content)?message.content:[];
   if(!message?.live||content.some(b=>b?.type==='toolCall'||b?.type==='text'&&b.text?.trim()))return null;
-  const lines=content.filter(b=>b?.type==='thinking').map(b=>b.thinking||'').join('\n').split(/\n|(?<=\S)(?=Step \d+ of \d+)/).map(line=>line.trim()).filter(Boolean);
-  if(!lines.length||!START.test(lines[0])&&!STEP.test(lines[0]))return null;
+  const lines=content.filter(b=>b?.type==='thinking').map(b=>b.thinking||'').join('\n').split(/\n|(?<=\S)(?=Step \d+ of \d+|Making the song\.)/).map(line=>line.trim()).filter(Boolean);
+  if(!lines.length||![START,SONG,STEP].some(pattern=>pattern.test(lines[0])))return null;
+  const song=SONG.test(lines[0])?{song:true}:{},writing=/^writing$/i.test(SONG.exec(lines.findLast(line=>SONG.test(line))||'')?.[1]||'');
   const step=STEP.exec(lines.findLast(line=>STEP.test(line))||''),done=Number(step?.[1]||0),total=Number(step?.[2]||0);
-  if(!done||!total)return {fraction:0,label:'Starting',left:''};
+  if(!done||!total)return {fraction:0,label:writing?'Writing the lyrics':'Starting',left:'',...song};
   const left=/^(.*\d.*\bleft)\b/i.exec(step[3]||'')?.[1]||'';
-  return {fraction:Math.min(1,done/total),label:done>=total?'Finishing':`Step ${done} of ${total}`,left};
+  return {fraction:Math.min(1,done/total),label:done>=total?'Finishing':`Step ${done} of ${total}`,left,...song};
 }
 export function paintPictureProgress(message,el){
   let bar=el.querySelector(':scope > .picture-progress');const progress=pictureProgress(message);
   if(!progress){bar?.remove();return;}
   if(!bar){
     bar=document.createElement('div');bar.className='picture-progress';
-    bar.innerHTML='<div class="picture-progress-text"><span></span><span></span></div><div class="picture-progress-bar" role="progressbar" aria-label="Picture progress" aria-valuemin="0" aria-valuemax="100"><div></div></div>';
+    bar.innerHTML='<div class="picture-progress-text"><span></span><span></span></div><div class="picture-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div></div></div>';
     el.querySelector('.blocks').after(bar);
   }
   const [label,left]=bar.querySelectorAll('span'),track=bar.querySelector('[role=progressbar]'),percent=Math.round(progress.fraction*100);
+  track.setAttribute('aria-label',progress.song?'Song progress':'Picture progress');
   if(label.textContent!==progress.label)label.textContent=progress.label;
   if(left.textContent!==progress.left)left.textContent=progress.left;
   track.setAttribute('aria-valuenow',percent);track.setAttribute('aria-valuetext',[progress.label,progress.left].filter(Boolean).join(', '));track.firstChild.style.width=percent+'%';
+}
+
+export function saveBlob(blob,name){
+  const link=document.createElement('a'),url=URL.createObjectURL(blob);
+  link.href=url;link.download=name;document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 
 const KEPT=24;
@@ -90,11 +100,6 @@ export function initPictures({chatId,token,toast,unauthorized}){
       if(ID.test(node.dataset.picture||''))paint(node,entryFor(node.dataset.picture));else node.remove();
     }
   }
-  function save(entry){
-    const link=document.createElement('a'),url=URL.createObjectURL(entry.blob);
-    link.href=url;link.download=`picture-${entry.id.slice(0,8)}.png`;document.body.append(link);link.click();link.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),60000);
-  }
   async function copy(entry){
     if(!navigator.clipboard?.write||!window.ClipboardItem){toast('Copying pictures needs a secure (HTTPS) connection. Use Save instead.');return;}
     try{await navigator.clipboard.write([new ClipboardItem({'image/png':entry.blob})]);toast('Picture copied.');}
@@ -104,7 +109,7 @@ export function initPictures({chatId,token,toast,unauthorized}){
     if(action==='retry'){entries.delete(entry.key);const next=entryFor(entry.id);settle(next,{});return;}
     if(entry.state!=='ready')return;
     if(action==='open'){shown=entry;dialog.querySelector('img').src=entry.url;dialog.showModal();}
-    if(action==='save')save(entry);
+    if(action==='save')saveBlob(entry.blob,`picture-${entry.id.slice(0,8)}.png`);
     if(action==='copy')copy(entry);
   }
   document.querySelector('#messages').addEventListener('click',event=>{

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Rpc, findBinary } from './rpc.mjs';
 import { EngineManager } from './engine-updater.mjs';
-import { ASSUMED_CONTEXT, LOCAL_PROVIDER, OPENAI_CONNECTION, normalizeBaseUrl, optionalInteger, credentialId, discoverLocal, studioStatus, studioLoading, studioContextFor, studioVisionFor, fetchPicture } from './connections.mjs';
+import { ASSUMED_CONTEXT, LOCAL_PROVIDER, OPENAI_CONNECTION, normalizeBaseUrl, optionalInteger, credentialId, discoverLocal, studioStatus, studioLoading, studioContextFor, studioVisionFor, fetchPicture, fetchSong } from './connections.mjs';
 import { completedMetrics } from './public/reply-metrics.mjs';
 import {makeRuntime,reduceBackground,collectInspector} from './public/chat-runtime.mjs';
 import { createCheckpoints } from './checkpoints.mjs';
@@ -347,7 +347,7 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     if(req.headers.host && !/^127\.0\.0\.1:\d+$/.test(req.headers.host)) return res.status(403).end();
     if(req.headers.origin && req.headers.origin!==`http://${req.headers.host}`)return res.status(403).end();
     res.set('X-Content-Type-Options','nosniff');res.set('Referrer-Policy','no-referrer');res.set('Cross-Origin-Resource-Policy','same-origin');
-    res.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws://127.0.0.1:*; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");next();
+    res.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' ws://127.0.0.1:*; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");next();
   });
   // Serializes worker approval dialogs while allowing worker execution in parallel.
   function nextWorkerApproval(parentId){
@@ -611,15 +611,17 @@ export async function startServer({port=0,dataDir=path.join(root,'.bolt-data'),v
     const metrics=await replyMetrics(chat.id),live=rpc.viewState?.streaming,compaction=rpc.viewState?.compaction;
     res.json({messages:messages.messages,stats,state,busy:rpc.busy&&!rpc.compacting,compaction:compaction?.active?{...compaction,elapsedMs:performance.now()-compaction.startedAt}:null,sequence:rpc.eventSeq,live:live?{...live,elapsedMs:performance.now()-live.startedAt,turnElapsedMs:rpc.turnStarted==null?null:performance.now()-rpc.turnStarted,firstDeltaMs:rpc.firstDelta,thinkingDurationMs:rpc.thinkingMs+(rpc.thinkingStart!==null?performance.now()-rpc.thinkingStart:0)}:null,waiting:queue.view(chat.id),approval:rpc.viewState?.approval,workerProgress:rpc.viewState?.workerProgress||{},capabilities:rpc.capabilities,replyMetrics:metrics});
   });
-  // A picture the chat's own server made. The page cannot load other addresses, so it comes through here.
-  app.get('/api/chats/:id/pictures/:picture',async(req,res)=>{
+  // A picture or song the chat's own server made. The page cannot load other addresses, so it comes through here.
+  const serverMedia=(load,type)=>async(req,res)=>{
     const chat=meta.chats.find(c=>c.id===req.params.id);if(!chat)return res.status(404).json({error:'Chat not found'});
     const profile=chat.connectionId?meta.connections.find(c=>c.id===chat.connectionId):connection;
     if(!profile)return res.status(404).json({error:'This chat’s API was removed.'});
     const cancel=new AbortController();res.once('close',()=>cancel.abort());
-    try{const data=await fetchPicture(profile,req.params.picture,{signal:cancel.signal});if(!res.destroyed)res.set('Cache-Control','no-store').type('png').send(data);}
+    try{const data=await load(profile,req.params.media,{signal:cancel.signal});if(!res.destroyed)res.set('Cache-Control','no-store').type(type).send(data);}
     catch(error){if(!res.destroyed)res.status(error.status||502).json({error:error.message});}
-  });
+  };
+  app.get('/api/chats/:id/pictures/:media',serverMedia(fetchPicture,'image/png'));
+  app.get('/api/chats/:id/songs/:media',serverMedia(fetchSong,'audio/mpeg'));
   const checkpointChat=req=>{const chat=meta.chats.find(c=>c.id===req.params.id);if(!chat)throw new Error('Chat not found');return chat;};
   app.get('/api/chats/:id/checkpoints',async(req,res)=>{checkpointChat(req);res.json({turns:await checkpoints.list(req.params.id)});});
   app.get('/api/chats/:id/checkpoints/:turn/file',async(req,res)=>{checkpointChat(req);res.json(await checkpoints.file(req.params.id,req.params.turn,String(req.query.path||'')));});

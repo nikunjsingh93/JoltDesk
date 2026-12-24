@@ -58,3 +58,13 @@
 .picture-progress-bar{height:4px;margin-top:10px;border-radius:2px;background:var(--line);overflow:hidden}.picture-progress-bar>div{height:100%;background:var(--accent);border-radius:2px;transition:width .3s}
 #picture-dialog{width:fit-content;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);padding:12px;overflow:hidden}
 #picture-dialog img{display:block;max-width:100%;max-height:calc(100vh - 100px);margin:auto;border-radius:8px;cursor:zoom-out}#picture-dialog .picture-actions{justify-content:flex-end;margin-top:10px}
+
+/* Songs made by the chat's own server. */
+.server-song{display:flex;align-items:center;gap:8px 12px;width:100%;max-width:520px;margin:6px 0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:12px}
+.server-song:not([data-state=ready]){flex-wrap:wrap;width:fit-content;max-width:100%;color:var(--muted)}
+.server-song button{flex:none;padding:4px 12px;font-size:12px}
+.server-song .song-play{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:var(--accent);color:var(--accent-ink)}
+.server-song .song-seek{flex:1;min-width:0;width:auto;height:24px;margin:0;padding:0;border:0;background:transparent;accent-color:var(--accent);cursor:pointer}
+.server-song .song-time{flex:none;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.server-song :is(button,.song-seek):focus-visible{outline:2px solid var(--muted);outline-offset:2px}
+@media(max-width:760px){.server-song{gap:8px;padding:10px}}

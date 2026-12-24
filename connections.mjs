@@ -185,29 +185,35 @@ export async function discoverLocal(connection,key,fetcher=fetch){
   });
   return {baseUrl:base,estimates,splashModels:raw.filter(m=>m.owned_by==='splash').map(m=>m.id||m.name),studioModels:raw.filter(m=>m.owned_by==='unsloth-studio').map(m=>m.id||m.name),torcModels:raw.filter(m=>m.owned_by==='torc').map(m=>m.id||m.name),definition:{baseUrl:base,api:'openai-completions',apiKey:'$BOLT_LOCAL_API_KEY',authHeader:true,headers:{Accept:'text/event-stream','Accept-Encoding':'identity','Cache-Control':'no-cache'},models},note:ctxOverride?'Using your context window override.':Object.values(estimates).some(Boolean)?'Some models do not advertise a running context limit. Sizes marked ~ are estimates. Load the model and reconnect to refresh, or enter a context window.':'Context window detected from the server.'};
 }
-// Some local servers answer with a picture they made, kept at <origin>/images/<id>.png.
+// Some local servers answer with a picture or a song they made, kept at <origin>/images/<id>.png or /audio/<id>.mp3.
 // The address always comes from the saved connection, never from the link in a reply.
-export const PICTURE_ID=/^[0-9a-f]{32}$/;
+export const MEDIA_ID=/^[0-9a-f]{32}$/;
 const PNG_SIGNATURE=Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]);
-export async function fetchPicture(connection,id,{signal,limit=30*1024*1024,timeout=30000,fetcher=fetch}={}){
-  const fail=(status,message)=>Object.assign(new Error(message),{status});
-  if(!PICTURE_ID.test(id))throw fail(400,'This picture address is not valid.');
-  if(connection?.provider!=='local')throw fail(404,'This chat’s API does not provide pictures.');
+// An ID3 tag, or an MPEG audio frame: 11 sync bits, then a version and a layer that exist (AAC uses layer 0).
+const isMp3=data=>data.length>3&&(data.toString('latin1',0,3)==='ID3'||data[0]===0xff&&(data[1]&0xe0)===0xe0&&(data[1]&0x18)!==0x08&&(data[1]&0x06)!==0);
+const PICTURE={name:'picture',what:'a PNG picture',type:'image/png',path:id=>`/images/${id}.png`,valid:data=>data.subarray(0,8).equals(PNG_SIGNATURE),timeout:30000};
+const SONG={name:'song',what:'an MP3 song',type:'audio/mpeg',path:id=>`/audio/${id}.mp3`,valid:isMp3,timeout:120000};
+async function fetchMedia(kind,connection,id,{signal,limit=30*1024*1024,timeout=kind.timeout,fetcher=fetch}={}){
+  const fail=(status,message)=>Object.assign(new Error(message),{status}),{name}=kind;
+  if(!MEDIA_ID.test(id))throw fail(400,`This ${name} address is not valid.`);
+  if(connection?.provider!=='local')throw fail(404,`This chat’s API does not provide ${name}s.`);
   const cancel=new AbortController(),signals=[cancel.signal,AbortSignal.timeout(timeout)];if(signal)signals.push(signal);
   try{
     let response;
-    try{response=await fetcher(new URL(`/images/${id}.png`,connection.baseUrl),{headers:{Accept:'image/png'},redirect:'manual',signal:AbortSignal.any(signals)});}
-    catch{throw fail(502,'The picture server could not be reached.');}
-    if(response.status===404||response.status===410)throw fail(404,'This picture is no longer on the server.');
-    if(response.status!==200)throw fail(502,`The server did not send the picture (status ${response.status}).`);
-    if((response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()!=='image/png')throw fail(502,'The server sent something other than a PNG picture.');
-    const tooLarge=()=>fail(502,`This picture is larger than ${Math.floor(limit/1024/1024)} MB.`);
+    try{response=await fetcher(new URL(kind.path(id),connection.baseUrl),{headers:{Accept:kind.type},redirect:'manual',signal:AbortSignal.any(signals)});}
+    catch{throw fail(502,`The ${name} server could not be reached.`);}
+    if(response.status===404||response.status===410)throw fail(404,`This ${name} is no longer on the server.`);
+    if(response.status!==200)throw fail(502,`The server did not send the ${name} (status ${response.status}).`);
+    if((response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()!==kind.type)throw fail(502,`The server sent something other than ${kind.what}.`);
+    const tooLarge=()=>fail(502,`This ${name} is larger than ${Math.floor(limit/1024/1024)} MB.`);
     if(Number(response.headers.get('content-length'))>limit)throw tooLarge();
     const chunks=[];let size=0;
     try{for await(const chunk of response.body||[]){size+=chunk.length;if(size>limit)throw tooLarge();chunks.push(chunk);}}
-    catch(error){throw error.status?error:fail(502,'The picture was not received completely.');}
+    catch(error){throw error.status?error:fail(502,`The ${name} was not received completely.`);}
     const data=Buffer.concat(chunks);
-    if(!data.subarray(0,8).equals(PNG_SIGNATURE))throw fail(502,'The server sent something other than a PNG picture.');
+    if(!kind.valid(data))throw fail(502,`The server sent something other than ${kind.what}.`);
     return data;
   }finally{cancel.abort();}
 }
+export const fetchPicture=(connection,id,options)=>fetchMedia(PICTURE,connection,id,options);
+export const fetchSong=(connection,id,options)=>fetchMedia(SONG,connection,id,options);
