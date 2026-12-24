@@ -4,7 +4,7 @@ Updated December 24, 2026.
 
 ## Songs in replies and 0.20.0 (December 24, 2026)
 
-Released as [0.20.0](https://github.com/nikunjsingh93/JoltDesk/releases/tag/v0.20.0) from commit `465ebc2` (`release-build/JoltDesk-0.20.0-win-arm64.zip`, SHA-256 `db5b26e770ab3f850652334bc78c992452ed2aa2f03fb3cba5c3bf20ed1787e6`), with Pi-Bolt 1.6.0 bundled. GitHub reports the same SHA-256. JoltDesk Web on the owner's server still runs 0.19.0.
+Released as [0.20.0](https://github.com/nikunjsingh93/JoltDesk/releases/tag/v0.20.0) from commit `465ebc2` (`release-build/JoltDesk-0.20.0-win-arm64.zip`, SHA-256 `db5b26e770ab3f850652334bc78c992452ed2aa2f03fb3cba5c3bf20ed1787e6`), with Pi-Bolt 1.6.0 bundled. GitHub reports the same SHA-256. JoltDesk Web on the owner's server runs 0.20.0 too; the 0.19.0 image is kept there as `joltdesk-web:previous`.
 
 A local server can answer with `[song](http://host/audio/<32 hex>.mp3)`, and the reply shows a player (play/pause, seek bar, times, Save) or a short message with **Try again**. The picture progress bar also follows song lines. See the two song entries in `.ai/PROJECT.md`. Files: `public/songs.mjs`, `public/pictures.mjs`, `public/app.js`, `public/chat-refinements.css`, `fetchMedia()` in `connections.mjs`, and the route and policy in `server.mjs` and `hosted.mjs`.
 
@@ -14,11 +14,13 @@ Verification: new `songs.test.mjs`, `songs-ui-check` and `songs-hosted-ui-check`
 
 Not tested: the real a16 server, audible sound, and a real phone.
 
-Next: try a song from the real server, and update JoltDesk Web.
+In the web image, the songs, pictures, hosted, hosted-browser, browser-agent, large-attachments, chat-runtime, steering, engine, subagents and concurrent-chats tests passed (39, one existing skip).
+
+Next: try a song from the real server.
 
 ## Doubled first word, large attachments, refused screenshots and 0.19.0 (December 23, 2026)
 
-Released as [0.19.0](https://github.com/nikunjsingh93/JoltDesk/releases/tag/v0.19.0) from commit `90e7b95` (`release-build/JoltDesk-0.19.0-win-arm64.zip`, SHA-256 `0eb55f4c310954d62b92feb831de428885e0f1bff801a2774d53709c1d211655`), with Pi-Bolt 1.6.0 bundled. GitHub reports the same SHA-256. JoltDesk Web on the owner's server runs 0.19.0 too; the 0.18.0 image is kept there as `joltdesk-web:previous`.
+Released as [0.19.0](https://github.com/nikunjsingh93/JoltDesk/releases/tag/v0.19.0) from commit `90e7b95` (`release-build/JoltDesk-0.19.0-win-arm64.zip`, SHA-256 `0eb55f4c310954d62b92feb831de428885e0f1bff801a2774d53709c1d211655`), with Pi-Bolt 1.6.0 bundled. GitHub reports the same SHA-256. JoltDesk Web on the owner's server ran 0.19.0 until 0.20.0.
 
 - **Doubled first word while streaming.** `message_start` can already hold the first words, and the first delta brings them again. Both handlers that fill a placeholder (`onEvent` in `public/app.js`, `reduceBackground` in `public/chat-runtime.mjs`) now start with `content:[]`.
 - **Large attached text files.** `prepareMessage()` in `server.mjs` replaces the largest files with a note (size, lines, tokens, short preview, search advice) until the rest fit: half of the free context, or three quarters of the window in Chat only (raised from a quarter at the owner's request). The rules and texts are in `attachments.mjs`; see `.ai/PROJECT.md`. A chat without the `read` tool gets an error instead, before any copy is saved. The window shows a notice through the existing `notice` event. A paused message that is sent again as a steer is now prepared again (`message-queue.mjs`), because the permission may have changed.
